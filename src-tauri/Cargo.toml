@@ -3,10 +3,15 @@ name = "agywarp"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.98"
+default-run = "Neon"
 
 [lib]
 name = "agywarp_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "Neon"
+path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
