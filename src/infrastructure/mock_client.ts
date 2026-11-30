@@ -269,7 +269,7 @@ export class MockBackendClient implements BackendClient {
   }
 
   async saveClipboardImage(sessionId: string): Promise<string> {
-    return `/tmp/agywarp-attachments/${sessionId}/clipboard_mock.png`;
+    return `/tmp/neon-attachments/${sessionId}/clipboard_mock.png`;
   }
 
   async listProjectFiles(_projectId: string, relativeDir: string): Promise<FileEntry[]> {

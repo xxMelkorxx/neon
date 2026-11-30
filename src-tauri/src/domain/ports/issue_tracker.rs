@@ -3,7 +3,7 @@ use crate::domain::errors::DomainError;
 use crate::domain::models::{IssueFilter, TrackerConfigInput, TrackerConfigView, TrackerIssue};
 
 /// Provider-agnostic port for external issue trackers (Jira, Linear, GitHub Issues),
-/// scoped per registered AgyWarp project.
+/// scoped per registered Neon project.
 pub trait IssueTrackerProvider: Send + Sync {
     /// Returns the configured tracker provider kind for a project.
     ///

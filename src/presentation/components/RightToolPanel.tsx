@@ -22,7 +22,7 @@ import {
 import { IssueFilter, Project, Session, TrackerIssue } from '../../domain/models';
 
 const COMMON_ISSUE_TYPES = ['Story', 'Task', 'Bug', 'Epic', 'Sub-task'] as const;
-const SAVED_TRACKER_TABS_KEY = 'agywarp_tracker_tabs_v1';
+const SAVED_TRACKER_TABS_KEY = 'neon_tracker_tabs_v1';
 
 interface SavedTrackerTab {
   id: string;

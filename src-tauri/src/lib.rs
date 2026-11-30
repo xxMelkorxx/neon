@@ -31,9 +31,10 @@ use crate::infrastructure::persistence::sqlite::session_repo::SqliteSessionRepos
 use crate::infrastructure::pty::portable::PortablePtyProvider;
 use crate::presentation::state::AppState;
 
-const APP_DIR_NAME: &str = "agywarp";
+const APP_DIR_NAME: &str = "neon";
 const CONFIG_FILE_NAME: &str = "config.yaml";
 const DB_FILE_NAME: &str = "state.db";
+const TRACKER_CREDENTIALS_FILE: &str = "tracker_credentials.json";
 
 fn resolve_app_data_dir() -> PathBuf {
     dirs::data_local_dir()
@@ -101,7 +102,7 @@ pub fn run() {
         Arc::new(CliGitProvider::new()),
         adapters,
     ));
-    let tracker_creds_path = data_dir.join("tracker_credentials.json");
+    let tracker_creds_path = data_dir.join(TRACKER_CREDENTIALS_FILE);
     let intelligence_service = Arc::new(IntelligenceService::new(
         project_repo,
         session_repo,
@@ -178,7 +179,7 @@ pub fn run() {
             presentation::commands::handoff_session,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building AgyWarp Tauri application");
+        .expect("error while building Neon Tauri application");
 
     app.run(move |_app_handle, event| {
         if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {

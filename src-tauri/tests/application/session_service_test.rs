@@ -4,18 +4,18 @@ use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
 
-use agywarp_lib::application::session_service::SessionService;
-use agywarp_lib::config::schema::AppConfig;
-use agywarp_lib::domain::enums::{AgentType, SessionStatus, SessionTagColor};
-use agywarp_lib::domain::errors::DomainError;
-use agywarp_lib::domain::models::{
+use neon_lib::application::session_service::SessionService;
+use neon_lib::config::schema::AppConfig;
+use neon_lib::domain::enums::{AgentType, SessionStatus, SessionTagColor};
+use neon_lib::domain::errors::DomainError;
+use neon_lib::domain::models::{
     CommandSpec, DiscoveredProject, DiscoveredSession, Project, Session, SessionSnapshot,
 };
-use agywarp_lib::domain::ports::agent::AgentAdapter;
-use agywarp_lib::domain::ports::discovery::ProjectDiscoveryProvider;
-use agywarp_lib::domain::ports::monitor::ResourceMonitor;
-use agywarp_lib::domain::ports::pty::{PtyExitCallback, PtyOutputCallback, PtyProvider};
-use agywarp_lib::domain::ports::repository::{ProjectRepository, SessionRepository};
+use neon_lib::domain::ports::agent::AgentAdapter;
+use neon_lib::domain::ports::discovery::ProjectDiscoveryProvider;
+use neon_lib::domain::ports::monitor::ResourceMonitor;
+use neon_lib::domain::ports::pty::{PtyExitCallback, PtyOutputCallback, PtyProvider};
+use neon_lib::domain::ports::repository::{ProjectRepository, SessionRepository};
 
 #[derive(Default)]
 struct MockProjectRepo {

@@ -14,58 +14,16 @@ import {
 } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { GitFileStatus } from '../../domain/enums';
 import { FileEntry, Project, Session } from '../../domain/models';
+import {
+  buildEffectiveGitStatusMap,
+  parentDirOf,
+  resolveEntryGitStatus,
+} from '../../utils/gitTree';
 import { formatBytes } from '../../utils/tokens';
 import { FileTypeIcon } from './FileTypeIcon';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.userAgent);
-
-const STATUS_PRIORITY: Record<GitFileStatus, number> = {
-  [GitFileStatus.Ignored]: 1,
-  [GitFileStatus.Untracked]: 2,
-  [GitFileStatus.Added]: 3,
-  [GitFileStatus.Modified]: 4,
-  [GitFileStatus.Conflicted]: 5,
-};
-
-function parentDirOf(relativePath: string): string {
-  const idx = relativePath.lastIndexOf('/');
-  return idx === -1 ? '' : relativePath.slice(0, idx);
-}
-
-function buildEffectiveGitStatusMap(
-  rawStatuses: Record<string, GitFileStatus>,
-): Record<string, GitFileStatus> {
-  const result: Record<string, GitFileStatus> = { ...rawStatuses };
-  for (const [path, status] of Object.entries(rawStatuses)) {
-    if (status === GitFileStatus.Ignored) continue;
-    let dir = parentDirOf(path);
-    while (dir) {
-      const existing = result[dir];
-      if (!existing || STATUS_PRIORITY[status] > STATUS_PRIORITY[existing]) {
-        result[dir] = status;
-      }
-      dir = parentDirOf(dir);
-    }
-  }
-  return result;
-}
-
-function resolveEntryGitStatus(
-  relativePath: string,
-  statusMap: Record<string, GitFileStatus>,
-): GitFileStatus | null {
-  if (statusMap[relativePath]) return statusMap[relativePath];
-  let dir = parentDirOf(relativePath);
-  while (dir) {
-    if (statusMap[dir] === GitFileStatus.Ignored) {
-      return GitFileStatus.Ignored;
-    }
-    dir = parentDirOf(dir);
-  }
-  return null;
-}
 
 interface FileExplorerPanelProps {
   width: number;

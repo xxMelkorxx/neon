@@ -1,8 +1,8 @@
-# AgyWarp Phase 1 (MVP) — План реализации
+# Neon Phase 1 (MVP) — План реализации
 
 > **Для агентов-исполнителей:** Рекомендуемый скилл для выполнения — `subagent-driven-development` или `executing-plans`. Каждый шаг отмечается чекбоксом (`- [ ]`). Строго соблюдать правила из `AGENTS.md` и `.agents/rules/engineering-standards.md` (слоистость `presentation -> application -> domain <- infrastructure`, английский язык в коде, docstrings с `Args`/`Returns`/`Errors`, без хардкода, зеркальные тесты).
 
-**Goal:** Собрать рабочий десктопный MVP **AgyWarp** на Tauri v2 с управлением проектами и сессиями, реальным WebGL-терминалом (`xterm.js` + `portable-pty`), гибридным `PromptBar`, гибернацией сессий (`agy --resume` + `zsh`), 5 неоновыми темами, минималистичными SVG-иконками и 2px цветовой маркировкой сессий.
+**Goal:** Собрать рабочий десктопный MVP **Neon** на Tauri v2 с управлением проектами и сессиями, реальным WebGL-терминалом (`xterm.js` + `portable-pty`), гибридным `PromptBar`, гибернацией сессий (`agy --resume` + `zsh`), 5 неоновыми темами, минималистичными SVG-иконками и 2px цветовой маркировкой сессий.
 
 **Architecture:** Строгая гексагональная слоистая архитектура (Ports & Adapters) на бэкенде (Rust `domain/ports/` трейты → `application/` сервисы → `infrastructure/` SQLite, `portable-pty`, адаптеры `agy`/`zsh`, `sysinfo` → `presentation/` тонкие Tauri IPC команды) и аналогичное разделение на фронтенде (React + TypeScript + Zustand + `xterm.js` с dev-моками IPC для браузерной отладки). Конфигурация вынесена в сгруппированный `config.yaml`.
 

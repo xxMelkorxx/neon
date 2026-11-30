@@ -15,7 +15,9 @@ use crate::domain::ports::discovery::ProjectDiscoveryProvider;
 use crate::domain::ports::monitor::ResourceMonitor;
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback, PtyProvider};
 use crate::domain::ports::repository::{ProjectRepository, SessionRepository};
-use crate::utils::path::truncate_tail_utf8;
+use crate::utils::path::{is_safe_path_segment, truncate_tail_utf8};
+
+const ATTACHMENTS_DIR_NAME: &str = "neon-attachments";
 
 /// Application use-case service orchestrating session lifecycle, discovery sync, PTY, and hibernation.
 pub struct SessionService {
@@ -128,9 +130,20 @@ impl SessionService {
         };
 
         let saved = self.session_repo.create(&session)?;
-        let cmd = adapter.build_spawn_command(Path::new(&project.path), &saved)?;
-        self.pty_provider
-            .spawn(&saved.id, &cmd, cols, rows, on_output, on_exit)?;
+        let cmd = match adapter.build_spawn_command(Path::new(&project.path), &saved) {
+            Ok(cmd) => cmd,
+            Err(err) => {
+                let _ = self.session_repo.delete(&saved.id);
+                return Err(err);
+            }
+        };
+        if let Err(err) = self
+            .pty_provider
+            .spawn(&saved.id, &cmd, cols, rows, on_output, on_exit)
+        {
+            let _ = self.session_repo.delete(&saved.id);
+            return Err(err);
+        }
 
         Ok(saved)
     }
@@ -471,7 +484,12 @@ impl SessionService {
 
         for session in sessions {
             if session.status == SessionStatus::Active && session.last_active_at < cutoff {
-                self.sleep_session(&session.id, "")?;
+                let existing_snapshot = self
+                    .session_repo
+                    .get_snapshot(&session.id)?
+                    .map(|snap| snap.scrollback_text)
+                    .unwrap_or_default();
+                self.sleep_session(&session.id, &existing_snapshot)?;
                 slept.push(session.id);
             }
         }
@@ -557,6 +575,12 @@ impl SessionService {
         session_id: &str,
         bytes: &[u8],
     ) -> Result<PathBuf, DomainError> {
+        if !is_safe_path_segment(session_id) {
+            return Err(DomainError::Validation(
+                "Invalid session identifier".to_string(),
+            ));
+        }
+        let _ = self.session_repo.get_by_id(session_id)?;
         if bytes.is_empty() {
             return Err(DomainError::Validation(
                 "Clipboard image payload is empty".to_string(),
@@ -564,7 +588,7 @@ impl SessionService {
         }
 
         let dir = std::env::temp_dir()
-            .join("agywarp-attachments")
+            .join(ATTACHMENTS_DIR_NAME)
             .join(session_id);
         fs::create_dir_all(&dir).map_err(|err| {
             DomainError::Filesystem(format!("Failed to create attachment dir: {err}"))

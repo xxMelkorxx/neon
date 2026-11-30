@@ -1,5 +1,5 @@
-use agywarp_lib::config::loader::parse_config_str;
-use agywarp_lib::domain::enums::{AgentType, ThemeId};
+use neon_lib::config::loader::parse_config_str;
+use neon_lib::domain::enums::{AgentType, ThemeId};
 
 #[test]
 fn parses_grouped_yaml_config() {

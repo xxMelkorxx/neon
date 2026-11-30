@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use agywarp_lib::domain::enums::{AgentType, SessionStatus, SessionTagColor};
+use neon_lib::domain::enums::{AgentType, SessionStatus, SessionTagColor};
 
 #[test]
 fn agent_type_round_trip() {

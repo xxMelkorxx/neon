@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::Path;
 
-use agywarp_lib::utils::path::{resolve_within_root, truncate_tail_utf8};
+use neon_lib::utils::path::{resolve_within_root, truncate_tail_utf8};
 
 #[test]
 fn rejects_path_traversal_outside_root() {
-    let base = std::env::temp_dir().join("agywarp_path_test");
+    let base = std::env::temp_dir().join("neon_path_test");
     let nested = base.join("inside");
     let _ = fs::create_dir_all(&nested);
     let inside_file = nested.join("ok.txt");

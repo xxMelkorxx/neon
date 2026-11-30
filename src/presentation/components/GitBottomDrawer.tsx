@@ -20,7 +20,7 @@ interface GitBottomDrawerProps {
   height: number;
 }
 
-const BRANCHES_COL_WIDTH_KEY = 'agywarp_git_branches_width';
+const BRANCHES_COL_WIDTH_KEY = 'neon_git_branches_width';
 const DEFAULT_BRANCHES_WIDTH = 260;
 const MIN_BRANCHES_WIDTH = 160;
 const MAX_BRANCHES_WIDTH = 520;

@@ -144,8 +144,8 @@ impl Default for IntegrationsSection {
             tracker_kind: IssueTrackerKind::None,
             base_url: String::new(),
             project_key: String::new(),
-            api_token_env: "AGYWARP_TRACKER_TOKEN".to_string(),
-            email_env: "AGYWARP_TRACKER_EMAIL".to_string(),
+            api_token_env: "NEON_TRACKER_TOKEN".to_string(),
+            email_env: "NEON_TRACKER_EMAIL".to_string(),
         }
     }
 }

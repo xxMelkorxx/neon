@@ -1,18 +1,18 @@
 use std::fs;
 
-use agywarp_lib::config::schema::IntegrationsSection;
-use agywarp_lib::domain::enums::{AgentType, IssueTrackerKind};
-use agywarp_lib::domain::models::{IssueFilter, TrackerConfigInput};
-use agywarp_lib::domain::ports::intelligence::AgentIntelligenceProvider;
-use agywarp_lib::domain::ports::issue_tracker::IssueTrackerProvider;
-use agywarp_lib::infrastructure::integrations::cli_tracker::ConfiguredIssueTrackerProvider;
-use agywarp_lib::infrastructure::intelligence::local_intelligence::{
+use neon_lib::config::schema::IntegrationsSection;
+use neon_lib::domain::enums::{AgentType, IssueTrackerKind};
+use neon_lib::domain::models::{IssueFilter, TrackerConfigInput};
+use neon_lib::domain::ports::intelligence::AgentIntelligenceProvider;
+use neon_lib::domain::ports::issue_tracker::IssueTrackerProvider;
+use neon_lib::infrastructure::integrations::cli_tracker::ConfiguredIssueTrackerProvider;
+use neon_lib::infrastructure::intelligence::local_intelligence::{
     parse_agy_models_output, LocalIntelligenceProvider,
 };
 
 #[test]
 fn local_intelligence_lists_and_toggles_rules_mcp_and_skills() {
-    let root = std::env::temp_dir().join("agywarp_local_intelligence_test");
+    let root = std::env::temp_dir().join("neon_local_intelligence_test");
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join(".agents/rules")).unwrap();
     fs::create_dir_all(root.join(".agents/skills/demo-skill")).unwrap();

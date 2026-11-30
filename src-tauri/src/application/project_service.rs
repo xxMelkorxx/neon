@@ -128,7 +128,7 @@ impl ProjectService {
         self.discovery.detect_installed_agents()
     }
 
-    /// Removes a project and its sessions from AgyWarp, optionally purging CLI session folders.
+    /// Removes a project and its sessions from Neon, optionally purging CLI session folders.
     /// Never deletes the project's source code directory on disk.
     ///
     /// # Args

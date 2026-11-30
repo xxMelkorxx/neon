@@ -247,7 +247,8 @@ impl IntelligenceService {
     /// * `note` - Optional user instruction appended to the handoff prompt.
     /// * `cols` - Initial terminal columns.
     /// * `rows` - Initial terminal rows.
-    /// * `sink` - Event sink for the new PTY session.
+    /// * `on_output` - Streaming output callback for the new PTY session.
+    /// * `on_exit` - Exit callback for the new PTY session.
     ///
     /// # Returns
     /// `HandoffResult` containing the new `Session` and prepared handoff prompt text.

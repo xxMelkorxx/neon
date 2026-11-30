@@ -1,4 +1,4 @@
-# Техническая спецификация архитектуры (AgyWarp)
+# Техническая спецификация архитектуры (Neon)
 
 > Статус: **Готова к ревью перед планом реализации**
 > Дата: 2026-11-29
@@ -53,7 +53,7 @@ ai-app/
 
 ## 2. Схема данных (SQLite — `db.rs`)
 
-Хранится локально в `~/Library/Application Support/agywarp/state.db` (или эквивалент на Linux/Windows).
+Хранится локально в `~/Library/Application Support/neon/state.db` (или эквивалент на Linux/Windows).
 
 - **`projects`**:
   `id`, `name`, `path` (unique), `default_agent`, `sort_order`, `created_at`

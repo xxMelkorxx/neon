@@ -33,7 +33,7 @@ pub enum IssueTrackerKind {
     Linear,
 }
 
-/// Supported CLI agent runtimes managed by AgyWarp.
+/// Supported CLI agent runtimes managed by Neon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentType {

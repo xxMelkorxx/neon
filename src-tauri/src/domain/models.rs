@@ -12,7 +12,7 @@ use crate::domain::enums::{
 /// Maximum character length allowed for a user-defined session name.
 pub const MAX_SESSION_NAME_LEN: usize = 64;
 
-/// Workspace project registered in AgyWarp.
+/// Workspace project registered in Neon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     pub id: String,

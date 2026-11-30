@@ -30,7 +30,39 @@ pub fn resolve_within_root(root: &Path, relative: &Path) -> Result<PathBuf, Doma
     Ok(canonical_target)
 }
 
-/// Computes total byte size of a directory recursively.
+/// Checks whether a candidate identifier is a single safe path segment (no separators or `..`).
+///
+/// # Args
+/// * `segment` - Candidate identifier such as a session ID or external UUID.
+///
+/// # Returns
+/// `true` when the segment cannot traverse directories.
+pub fn is_safe_path_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && !segment.contains('/')
+        && !segment.contains('\\')
+        && !segment.contains('\0')
+}
+
+/// Encodes an absolute project path into the hyphen-delimited folder name used by Claude/Qwen CLIs.
+///
+/// # Args
+/// * `path` - Absolute project directory path.
+///
+/// # Returns
+/// Encoded directory name string.
+pub fn encode_hyphen_project_path(path: &str) -> String {
+    path.chars()
+        .map(|ch| match ch {
+            '/' | '\\' | '.' | '_' | ' ' => '-',
+            other => other,
+        })
+        .collect()
+}
+
+/// Computes total byte size of a directory recursively without following symlinks.
 ///
 /// # Args
 /// * `dir` - Directory path to measure.
@@ -46,10 +78,15 @@ pub fn directory_size_bytes(dir: &Path) -> u64 {
         .filter_map(Result::ok)
         .map(|entry| {
             let path = entry.path();
-            if path.is_dir() {
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                return 0;
+            };
+            if meta.file_type().is_symlink() {
+                0
+            } else if meta.is_dir() {
                 directory_size_bytes(&path)
             } else {
-                entry.metadata().map(|m| m.len()).unwrap_or(0)
+                meta.len()
             }
         })
         .sum()

@@ -1,4 +1,70 @@
+import { GitFileStatus } from '../domain/enums';
 import { GitBranch } from '../domain/models';
+
+const STATUS_PRIORITY: Record<GitFileStatus, number> = {
+  [GitFileStatus.Ignored]: 1,
+  [GitFileStatus.Untracked]: 2,
+  [GitFileStatus.Added]: 3,
+  [GitFileStatus.Modified]: 4,
+  [GitFileStatus.Conflicted]: 5,
+};
+
+/**
+ * Returns the POSIX parent directory path for a relative path, or `""` for root entries.
+ *
+ * @param relativePath - Relative path inside a workspace root.
+ * @returns Parent directory path.
+ */
+export function parentDirOf(relativePath: string): string {
+  const idx = relativePath.lastIndexOf('/');
+  return idx === -1 ? '' : relativePath.slice(0, idx);
+}
+
+/**
+ * Propagates file-level Git statuses upward to ancestor directories by priority.
+ *
+ * @param rawStatuses - Map of relative paths to `GitFileStatus`.
+ * @returns Enriched status map including ancestor directories.
+ */
+export function buildEffectiveGitStatusMap(
+  rawStatuses: Record<string, GitFileStatus>,
+): Record<string, GitFileStatus> {
+  const result: Record<string, GitFileStatus> = { ...rawStatuses };
+  for (const [path, status] of Object.entries(rawStatuses)) {
+    if (status === GitFileStatus.Ignored) continue;
+    let dir = parentDirOf(path);
+    while (dir) {
+      const existing = result[dir];
+      if (!existing || STATUS_PRIORITY[status] > STATUS_PRIORITY[existing]) {
+        result[dir] = status;
+      }
+      dir = parentDirOf(dir);
+    }
+  }
+  return result;
+}
+
+/**
+ * Resolves the effective Git status for a file or directory, inheriting `Ignored` from ancestors.
+ *
+ * @param relativePath - Relative path to evaluate.
+ * @param statusMap - Status map produced by `buildEffectiveGitStatusMap`.
+ * @returns Effective `GitFileStatus` or `null`.
+ */
+export function resolveEntryGitStatus(
+  relativePath: string,
+  statusMap: Record<string, GitFileStatus>,
+): GitFileStatus | null {
+  if (statusMap[relativePath]) return statusMap[relativePath];
+  let dir = parentDirOf(relativePath);
+  while (dir) {
+    if (statusMap[dir] === GitFileStatus.Ignored) {
+      return GitFileStatus.Ignored;
+    }
+    dir = parentDirOf(dir);
+  }
+  return null;
+}
 
 export interface BranchTreeNode {
   key: string;

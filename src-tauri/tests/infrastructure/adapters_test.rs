@@ -2,12 +2,12 @@ use std::path::Path;
 
 use chrono::Utc;
 
-use agywarp_lib::config::schema::AgentProfileConfig;
-use agywarp_lib::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus};
-use agywarp_lib::domain::models::Session;
-use agywarp_lib::domain::ports::agent::AgentAdapter;
-use agywarp_lib::infrastructure::adapters::agy::AgyAdapter;
-use agywarp_lib::infrastructure::adapters::shell::ShellAdapter;
+use neon_lib::config::schema::AgentProfileConfig;
+use neon_lib::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus};
+use neon_lib::domain::models::Session;
+use neon_lib::domain::ports::agent::AgentAdapter;
+use neon_lib::infrastructure::adapters::agy::AgyAdapter;
+use neon_lib::infrastructure::adapters::shell::ShellAdapter;
 
 fn sample_session(agent_type: AgentType, uuid: Option<&str>) -> Session {
     let now = Utc::now();

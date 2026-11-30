@@ -9,11 +9,11 @@ pub trait ResourceMonitor: Send + Sync {
     /// Total memory usage in megabytes (MB).
     fn process_tree_memory_mb(&self, pid: u32) -> u64;
 
-    /// Checks whether a conversation UUID is currently held open by another CLI instance outside AgyWarp.
+    /// Checks whether a conversation UUID is currently held open by another CLI instance outside Neon.
     ///
     /// # Args
     /// * `uuid` - External conversation UUID.
-    /// * `ignore_pid` - Optional PID owned by AgyWarp itself so our own PTY is not flagged.
+    /// * `ignore_pid` - Optional PID owned by Neon itself so our own PTY is not flagged.
     ///
     /// # Returns
     /// `true` if another process currently holds a lock or is running with this UUID.

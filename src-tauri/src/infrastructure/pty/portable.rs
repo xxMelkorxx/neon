@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -13,6 +14,7 @@ use crate::utils::utf8::drain_valid_utf8;
 const READ_BUFFER_SIZE: usize = 4096;
 
 struct ActivePty {
+    generation: u64,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Box<dyn Child + Send + Sync>,
@@ -23,6 +25,7 @@ struct ActivePty {
 #[derive(Default, Clone)]
 pub struct PortablePtyProvider {
     sessions: Arc<Mutex<HashMap<String, ActivePty>>>,
+    next_generation: Arc<AtomicU64>,
 }
 
 impl PortablePtyProvider {
@@ -84,6 +87,24 @@ impl PtyProvider for PortablePtyProvider {
             .take_writer()
             .map_err(|err| DomainError::Pty(format!("Failed to take PTY writer: {err}")))?;
 
+        let generation = self.next_generation.fetch_add(1, Ordering::Relaxed) + 1;
+        {
+            let mut guard = self
+                .sessions
+                .lock()
+                .map_err(|_| DomainError::Pty("PTY registry lock poisoned".to_string()))?;
+            guard.insert(
+                session_id.to_string(),
+                ActivePty {
+                    generation,
+                    master: pair.master,
+                    writer,
+                    child,
+                    pid,
+                },
+            );
+        }
+
         let sid = session_id.to_string();
         let sessions_ref = Arc::clone(&self.sessions);
         thread::spawn(move || {
@@ -106,28 +127,19 @@ impl PtyProvider for PortablePtyProvider {
                 on_output(sid.clone(), String::from_utf8_lossy(&pending).into_owned());
             }
 
-            let exit_code = sessions_ref
-                .lock()
-                .ok()
-                .and_then(|mut map| map.remove(&sid))
-                .and_then(|mut active| active.child.wait().ok())
-                .map(|status| status.exit_code());
-            on_exit(sid, exit_code);
+            let removed = sessions_ref.lock().ok().and_then(|mut map| {
+                let is_same = map.get(&sid).map(|a| a.generation) == Some(generation);
+                if is_same {
+                    map.remove(&sid)
+                } else {
+                    None
+                }
+            });
+            if let Some(mut active) = removed {
+                let exit_code = active.child.wait().ok().map(|status| status.exit_code());
+                on_exit(sid, exit_code);
+            }
         });
-
-        let mut guard = self
-            .sessions
-            .lock()
-            .map_err(|_| DomainError::Pty("PTY registry lock poisoned".to_string()))?;
-        guard.insert(
-            session_id.to_string(),
-            ActivePty {
-                master: pair.master,
-                writer,
-                child,
-                pid,
-            },
-        );
 
         Ok(pid)
     }
@@ -178,6 +190,7 @@ impl PtyProvider for PortablePtyProvider {
             .map_err(|_| DomainError::Pty("PTY registry lock poisoned".to_string()))?;
         if let Some(mut active) = guard.remove(session_id) {
             let _ = active.child.kill();
+            let _ = active.child.wait();
         }
         Ok(())
     }

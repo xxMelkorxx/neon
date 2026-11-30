@@ -1,4 +1,4 @@
-use agywarp_lib::utils::utf8::drain_valid_utf8;
+use neon_lib::utils::utf8::drain_valid_utf8;
 
 #[test]
 fn preserves_split_cyrillic_and_box_drawing_utf8_across_chunks() {

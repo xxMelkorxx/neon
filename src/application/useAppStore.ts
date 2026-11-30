@@ -34,7 +34,7 @@ import { createBackendClient } from '../infrastructure/client_factory';
 
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 36;
-const UI_PREFS_STORAGE_KEY = 'agywarp_ui_prefs_v1';
+const UI_PREFS_STORAGE_KEY = 'neon_ui_prefs_v1';
 
 interface PersistedUiPrefs {
   openProjectIds?: string[];

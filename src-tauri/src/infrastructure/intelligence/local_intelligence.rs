@@ -338,6 +338,16 @@ impl AgentIntelligenceProvider for LocalIntelligenceProvider {
         }
 
         let current_str = rule_path.to_string_lossy().into_owned();
+        let is_allowed_rule = current_str.ends_with(".md")
+            || current_str.ends_with(".md.disabled")
+            || current_str.ends_with(".cursorrules")
+            || current_str.ends_with(".cursorrules.disabled");
+        if !is_allowed_rule {
+            return Err(DomainError::Validation(
+                "Only Markdown rule files can be toggled".to_string(),
+            ));
+        }
+
         let is_currently_disabled = current_str.ends_with(DISABLED_SUFFIX);
         let target_path = match (is_currently_disabled, enabled) {
             (true, true) => PathBuf::from(
@@ -358,6 +368,7 @@ impl AgentIntelligenceProvider for LocalIntelligenceProvider {
         let scope = if let Some(home) = dirs::home_dir() {
             if target_path.starts_with(home.join(".gemini"))
                 || target_path.starts_with(home.join(".claude"))
+                || target_path.starts_with(home.join(".qwen"))
             {
                 RuleScope::Global
             } else {
@@ -466,6 +477,11 @@ impl AgentIntelligenceProvider for LocalIntelligenceProvider {
         server_name: &str,
         enabled: bool,
     ) -> Result<(), DomainError> {
+        if source_path.extension().and_then(|e| e.to_str()) != Some("json") {
+            return Err(DomainError::Validation(
+                "Only JSON MCP configuration files can be modified".to_string(),
+            ));
+        }
         let raw = fs::read_to_string(source_path).map_err(|err| {
             DomainError::Filesystem(format!("Failed to read MCP config: {err}"))
         })?;

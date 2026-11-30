@@ -1,12 +1,12 @@
 use std::fs;
 
-use agywarp_lib::domain::enums::AgentType;
-use agywarp_lib::domain::ports::discovery::ProjectDiscoveryProvider;
-use agywarp_lib::infrastructure::discovery::cli_discovery::CliProjectDiscovery;
+use neon_lib::domain::enums::AgentType;
+use neon_lib::domain::ports::discovery::ProjectDiscoveryProvider;
+use neon_lib::infrastructure::discovery::cli_discovery::CliProjectDiscovery;
 
 #[test]
 fn discovers_projects_sessions_and_empty_detection() {
-    let fake_home = std::env::temp_dir().join("agywarp_discovery_test");
+    let fake_home = std::env::temp_dir().join("neon_discovery_test");
     let _ = fs::remove_dir_all(&fake_home);
 
     let agy_proj = fake_home.join("Documents/MyProjects/sample-ai-repo");
@@ -59,7 +59,7 @@ fn discovers_projects_sessions_and_empty_detection() {
 
 #[test]
 fn discovers_agy_sessions_from_conversation_summaries_db() {
-    let fake_home = std::env::temp_dir().join("agywarp_agy_discovery_test");
+    let fake_home = std::env::temp_dir().join("neon_agy_discovery_test");
     let _ = fs::remove_dir_all(&fake_home);
 
     let project_dir = fake_home.join("work/ahhu-tour.backend");

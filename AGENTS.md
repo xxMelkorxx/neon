@@ -1,4 +1,4 @@
-# AgyWarp — Engineering & Architecture Rules
+# Neon — Engineering & Architecture Rules
 
 These rules apply to all code in this repository (Rust backend in `src-tauri/` and TypeScript/React frontend in `src/`).
 

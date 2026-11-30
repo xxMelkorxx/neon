@@ -12,7 +12,7 @@ use crate::domain::enums::AgentType;
 use crate::domain::errors::DomainError;
 use crate::domain::models::{DiscoveredProject, DiscoveredSession};
 use crate::domain::ports::discovery::ProjectDiscoveryProvider;
-use crate::utils::path::directory_size_bytes;
+use crate::utils::path::{directory_size_bytes, encode_hyphen_project_path, is_safe_path_segment};
 
 const AGY_DATA_REL: &str = ".gemini/antigravity-cli";
 const AGY_SUMMARIES_DB: &str = "conversation_summaries.db";
@@ -270,6 +270,11 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
         agent_type: AgentType,
         external_uuid: &str,
     ) -> Result<(), DomainError> {
+        if !is_safe_path_segment(external_uuid) {
+            return Err(DomainError::Validation(
+                "Invalid external session UUID".to_string(),
+            ));
+        }
         let Some(home) = self.resolve_home() else {
             return Ok(());
         };
@@ -665,16 +670,6 @@ fn is_binary_in_path(binary: &str) -> bool {
         return false;
     };
     std::env::split_paths(&paths).any(|dir| dir.join(binary).is_file())
-}
-
-fn encode_hyphen_project_path(project_path: &str) -> String {
-    project_path
-        .chars()
-        .map(|c| match c {
-            '/' | '.' | '_' | ' ' => '-',
-            other => other,
-        })
-        .collect()
 }
 
 fn normalize_segment(segment: &str) -> String {

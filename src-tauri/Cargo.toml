@@ -1,12 +1,12 @@
 [package]
-name = "agywarp"
+name = "neon"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.98"
 default-run = "Neon"
 
 [lib]
-name = "agywarp_lib"
+name = "neon_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]

@@ -1,11 +1,11 @@
 use chrono::Utc;
 
-use agywarp_lib::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus, SessionTagColor};
-use agywarp_lib::domain::models::{Project, Session, SessionSnapshot};
-use agywarp_lib::domain::ports::repository::{ProjectRepository, SessionRepository};
-use agywarp_lib::infrastructure::persistence::sqlite::connection::SqliteDatabase;
-use agywarp_lib::infrastructure::persistence::sqlite::project_repo::SqliteProjectRepository;
-use agywarp_lib::infrastructure::persistence::sqlite::session_repo::SqliteSessionRepository;
+use neon_lib::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus, SessionTagColor};
+use neon_lib::domain::models::{Project, Session, SessionSnapshot};
+use neon_lib::domain::ports::repository::{ProjectRepository, SessionRepository};
+use neon_lib::infrastructure::persistence::sqlite::connection::SqliteDatabase;
+use neon_lib::infrastructure::persistence::sqlite::project_repo::SqliteProjectRepository;
+use neon_lib::infrastructure::persistence::sqlite::session_repo::SqliteSessionRepository;
 
 #[test]
 fn sqlite_repositories_crud_and_snapshot() {

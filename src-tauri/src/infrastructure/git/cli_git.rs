@@ -186,9 +186,9 @@ impl GitProvider for CliGitProvider {
 
     fn checkout_branch(&self, repo_path: &Path, branch_name: &str) -> Result<(), DomainError> {
         let trimmed = branch_name.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || trimmed.starts_with('-') {
             return Err(DomainError::Validation(
-                "Branch name cannot be empty".to_string(),
+                "Invalid Git branch name".to_string(),
             ));
         }
 
@@ -213,9 +213,9 @@ impl GitProvider for CliGitProvider {
 
     fn create_branch(&self, repo_path: &Path, branch_name: &str) -> Result<(), DomainError> {
         let trimmed = branch_name.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || trimmed.starts_with('-') {
             return Err(DomainError::Validation(
-                "Branch name cannot be empty".to_string(),
+                "Invalid Git branch name".to_string(),
             ));
         }
         Self::run_git(repo_path, &["checkout", "-b", trimmed])?;

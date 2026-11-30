@@ -21,7 +21,6 @@ import { TerminalPane } from './presentation/components/TerminalPane';
 import { TopBar } from './presentation/components/TopBar';
 
 const METRICS_POLL_MS = 5000;
-const IDLE_CHECK_POLL_MS = 30000;
 const TOAST_TTL_MS = 2200;
 
 const EXPLORER_DEFAULT_WIDTH = 230;
@@ -48,6 +47,7 @@ const RIGHT_PANEL_MAX_WIDTH = 500;
  */
 export const App: React.FC = () => {
   const client = useAppStore((s) => s.client);
+  const config = useAppStore((s) => s.config);
   const bootstrap = useAppStore((s) => s.bootstrap);
   const refreshMetrics = useAppStore((s) => s.refreshMetrics);
   const sleepSession = useAppStore((s) => s.sleepSession);
@@ -117,9 +117,16 @@ export const App: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   };
 
-  const registerScrollbackReader = useCallback((sessionId: string, reader: () => string) => {
-    scrollbackReadersRef.current.set(sessionId, reader);
-  }, []);
+  const registerScrollbackReader = useCallback(
+    (sessionId: string, reader: (() => string) | null) => {
+      if (reader) {
+        scrollbackReadersRef.current.set(sessionId, reader);
+      } else {
+        scrollbackReadersRef.current.delete(sessionId);
+      }
+    },
+    [],
+  );
 
   const captureScrollback = useCallback((sessionId: string): string => {
     const reader = scrollbackReadersRef.current.get(sessionId);
@@ -142,25 +149,33 @@ export const App: React.FC = () => {
   }, [refreshMetrics]);
 
   useEffect(() => {
+    const intervalMs = (config?.sessions.idle_check_interval_sec ?? 30) * 1000;
     const id = window.setInterval(() => {
       void hibernateIdleSessions();
-    }, IDLE_CHECK_POLL_MS);
+    }, intervalMs);
     return () => window.clearInterval(id);
-  }, [hibernateIdleSessions]);
+  }, [config?.sessions.idle_check_interval_sec, hibernateIdleSessions]);
 
   useEffect(() => {
+    let cancelled = false;
     let unlisten: (() => void) | null = null;
     void client
       .onPtyExit((ev) => {
+        if (cancelled) return;
         const snapshot = captureScrollback(ev.session_id);
         void sleepSession(ev.session_id, snapshot).then(() => {
           showToast('Session exited and hibernated (0 MB RAM)');
         });
       })
       .then((fn) => {
-        unlisten = fn;
+        if (cancelled) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       });
     return () => {
+      cancelled = true;
       if (unlisten) unlisten();
     };
   }, [client, captureScrollback, sleepSession, showToast]);

@@ -1,5 +1,5 @@
-use agywarp_lib::domain::enums::SessionTagColor;
-use agywarp_lib::presentation::dto::UpdateSessionMetaRequest;
+use neon_lib::domain::enums::SessionTagColor;
+use neon_lib::presentation::dto::UpdateSessionMetaRequest;
 
 #[test]
 fn nullable_tag_color_distinguishes_explicit_null_from_omitted() {

@@ -20,6 +20,8 @@ use crate::presentation::state::AppState;
 
 const EVENT_PTY_OUTPUT: &str = "pty:output";
 const EVENT_PTY_EXIT: &str = "pty:exit";
+const DEFAULT_HANDOFF_COLS: u16 = 120;
+const DEFAULT_HANDOFF_ROWS: u16 = 32;
 
 fn build_callbacks(app: AppHandle) -> (PtyOutputCallback, PtyExitCallback) {
     let app_out = app.clone();
@@ -1089,6 +1091,11 @@ pub fn open_external_url(url: String) -> Result<(), String> {
     if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
         return Err("Only http:// and https:// URLs can be opened externally".to_string());
     }
+    if trimmed.chars().any(|c| {
+        c.is_whitespace() || matches!(c, '&' | '|' | '^' | '%' | ';' | '"' | '\'' | '`' | '<' | '>')
+    }) {
+        return Err("URL contains unsupported characters".to_string());
+    }
 
     #[cfg(target_os = "macos")]
     let status = std::process::Command::new("open").arg(trimmed).status();
@@ -1141,8 +1148,8 @@ pub fn handoff_session(
             &source_session_id,
             target_agent,
             note.as_deref(),
-            cols.unwrap_or(120),
-            rows.unwrap_or(32),
+            cols.unwrap_or(DEFAULT_HANDOFF_COLS),
+            rows.unwrap_or(DEFAULT_HANDOFF_ROWS),
             on_output,
             on_exit,
         )

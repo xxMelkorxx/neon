@@ -12,13 +12,13 @@ interface TerminalPaneProps {
   project: Project | null;
   session: Session | null;
   activeSessions: Session[];
-  registerScrollbackReader: (sessionId: string, reader: () => string) => void;
+  registerScrollbackReader: (sessionId: string, reader: (() => string) | null) => void;
 }
 
 interface LiveTerminalInstanceProps {
   sessionId: string;
   visible: boolean;
-  registerScrollbackReader: (sessionId: string, reader: () => string) => void;
+  registerScrollbackReader: (sessionId: string, reader: (() => string) | null) => void;
 }
 
 const RESIZE_DEBOUNCE_MS = 100;
@@ -168,26 +168,28 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
       return lines.join('\n');
     });
 
+    let cancelled = false;
     let unlisten: (() => void) | null = null;
     void client
       .onPtyOutput((ev) => {
-        if (ev.session_id === sessionId) {
+        if (!cancelled && ev.session_id === sessionId) {
           term.write(ev.data, () => {
-            if (Date.now() < pinBottomUntilRef.current) {
+            if (!cancelled && Date.now() < pinBottomUntilRef.current) {
               term.scrollToBottom();
             }
           });
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        if (cancelled) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       });
 
     let timer: number | undefined;
-    const debounceMs = Math.max(
-      config?.terminal.resize_debounce_ms ?? RESIZE_DEBOUNCE_MS,
-      RESIZE_DEBOUNCE_MS,
-    );
+    const debounceMs = config?.terminal.resize_debounce_ms ?? RESIZE_DEBOUNCE_MS;
     const observer = new ResizeObserver(() => {
       window.clearTimeout(timer);
       timer = window.setTimeout(syncSize, debounceMs);
@@ -195,11 +197,13 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     observer.observe(hostRef.current);
 
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timer);
       observer.disconnect();
       dataDisposable.dispose();
       selectionDisposable.dispose();
+      registerScrollbackReader(sessionId, null);
       if (unlisten) unlisten();
       term.dispose();
       termRef.current = null;

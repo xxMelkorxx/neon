@@ -9,6 +9,7 @@ use crate::domain::ports::agent::AgentAdapter;
 use crate::domain::ports::filesystem::FileSystemProvider;
 use crate::domain::ports::git::GitProvider;
 use crate::domain::ports::repository::{ProjectRepository, SessionRepository};
+use crate::utils::path::encode_hyphen_project_path;
 
 const MAX_PREVIEW_BYTES: usize = 524_288;
 const DEFAULT_COMMIT_LIMIT: usize = 25;
@@ -397,11 +398,7 @@ impl WorkspaceService {
         if matches!(session.agent_type, AgentType::Claude | AgentType::Qwen) {
             let project = self.project_repo.get_by_id(&session.project_id)?;
             if let Some(home) = dirs::home_dir() {
-                let encoded: String = project
-                    .path
-                    .chars()
-                    .map(|c| if matches!(c, '/' | '.' | '_' | ' ') { '-' } else { c })
-                    .collect();
+                let encoded = encode_hyphen_project_path(&project.path);
                 let rel = match session.agent_type {
                     AgentType::Claude => ".claude/projects",
                     AgentType::Qwen => ".qwen/projects",

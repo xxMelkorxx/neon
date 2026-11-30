@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
@@ -66,7 +67,7 @@ impl ConfiguredIssueTrackerProvider {
     }
 
     fn resolve_entry(&self, project_id: &str) -> StoredProjectTracker {
-        let map = self.projects.read().expect("tracker map lock poisoned");
+        let map = self.projects.read().unwrap_or_else(|e| e.into_inner());
         if let Some(entry) = map.get(project_id) {
             return entry.clone();
         }
@@ -86,6 +87,50 @@ impl ConfiguredIssueTrackerProvider {
                 !entry.base_url.trim().is_empty() && !entry.api_token.trim().is_empty()
             }
             IssueTrackerKind::Linear => !entry.api_token.trim().is_empty(),
+        }
+    }
+
+    fn normalize_base_url(raw: &str) -> String {
+        let trimmed = raw.trim().trim_end_matches('/');
+        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+            trimmed.to_string()
+        } else {
+            format!("https://{trimmed}")
+        }
+    }
+
+    fn run_curl_with_config(
+        config_lines: &str,
+        extra_args: &[&str],
+        url: &str,
+    ) -> Result<std::process::Output, DomainError> {
+        let mut child = Command::new("curl")
+            .args(["-sSL", "--fail-with-body", "-K", "-"])
+            .args(extra_args)
+            .arg(url)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|err| DomainError::Integration(format!("Failed to launch curl: {err}")))?;
+
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(config_lines.as_bytes());
+        }
+
+        child
+            .wait_with_output()
+            .map_err(|err| DomainError::Integration(format!("Failed to read curl output: {err}")))
+    }
+
+    fn jira_auth_config(entry: &StoredProjectTracker, base: &str) -> String {
+        let token = entry.api_token.trim().replace('"', "\\\"");
+        let is_cloud = base.to_lowercase().contains(".atlassian.net");
+        if is_cloud && !entry.email.trim().is_empty() {
+            let mail = entry.email.trim().replace('"', "\\\"");
+            format!("user = \"{mail}:{token}\"\n")
+        } else {
+            format!("header = \"Authorization: Bearer {token}\"\n")
         }
     }
 
@@ -188,12 +233,7 @@ impl ConfiguredIssueTrackerProvider {
                 "Jira API token / PAT is not configured".to_string(),
             ));
         }
-        let raw_base = entry.base_url.trim().trim_end_matches('/');
-        let base = if raw_base.starts_with("http://") || raw_base.starts_with("https://") {
-            raw_base.to_string()
-        } else {
-            format!("https://{raw_base}")
-        };
+        let base = Self::normalize_base_url(&entry.base_url);
         let jql = Self::build_jira_jql(&entry.project_key, filter);
 
         let payload = json!({
@@ -203,38 +243,28 @@ impl ConfiguredIssueTrackerProvider {
         })
         .to_string();
 
-        let mut cmd = Command::new("curl");
-        cmd.args([
-            "-sSL",
-            "--fail-with-body",
-            "-H",
-            "Accept: application/json",
-            "-H",
-            "Content-Type: application/json",
-            "-X",
-            "POST",
-            "-d",
-            &payload,
-        ]);
-
         let is_cloud = base.to_lowercase().contains(".atlassian.net");
         let endpoint = if is_cloud {
-            let mail = entry.email.trim();
-            if !mail.is_empty() {
-                cmd.args(["-u", &format!("{mail}:{token}")]);
-            } else {
-                cmd.args(["-H", &format!("Authorization: Bearer {token}")]);
-            }
             format!("{base}/rest/api/3/search/jql")
         } else {
-            cmd.args(["-H", &format!("Authorization: Bearer {token}")]);
             format!("{base}/rest/api/2/search")
         };
 
-        let output = cmd
-            .arg(&endpoint)
-            .output()
-            .map_err(|err| DomainError::Integration(format!("Failed to call Jira: {err}")))?;
+        let auth_cfg = Self::jira_auth_config(entry, &base);
+        let output = Self::run_curl_with_config(
+            &auth_cfg,
+            &[
+                "-H",
+                "Accept: application/json",
+                "-H",
+                "Content-Type: application/json",
+                "-X",
+                "POST",
+                "-d",
+                &payload,
+            ],
+            &endpoint,
+        )?;
 
         if !output.status.success() {
             let err_body = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -328,22 +358,15 @@ impl ConfiguredIssueTrackerProvider {
         })
         .to_string();
 
-        let output = Command::new("curl")
-            .args([
-                "-sS",
-                "--fail-with-body",
-                "-H",
-                "Content-Type: application/json",
-                "-H",
-                &format!("Authorization: {token}"),
-                "-X",
-                "POST",
-                "-d",
-                &gql,
-                "https://api.linear.app/graphql",
-            ])
-            .output()
-            .map_err(|err| DomainError::Integration(format!("Failed to call Linear: {err}")))?;
+        let auth_cfg = format!(
+            "header = \"Authorization: {}\"\n",
+            token.replace('"', "\\\"")
+        );
+        let output = Self::run_curl_with_config(
+            &auth_cfg,
+            &["-H", "Content-Type: application/json", "-X", "POST", "-d", &gql],
+            "https://api.linear.app/graphql",
+        )?;
 
         if !output.status.success() {
             return Err(DomainError::Integration(
@@ -487,24 +510,17 @@ impl ConfiguredIssueTrackerProvider {
     }
     fn jira_get_json(entry: &StoredProjectTracker, path: &str) -> Option<Value> {
         let token = entry.api_token.trim();
-        let raw_base = entry.base_url.trim().trim_end_matches('/');
-        if token.is_empty() || raw_base.is_empty() {
+        if token.is_empty() || entry.base_url.trim().is_empty() {
             return None;
         }
-        let base = if raw_base.starts_with("http://") || raw_base.starts_with("https://") {
-            raw_base.to_string()
-        } else {
-            format!("https://{raw_base}")
-        };
-        let mut cmd = Command::new("curl");
-        cmd.args(["-sSL", "--fail-with-body", "-H", "Accept: application/json"]);
-        let is_cloud = base.to_lowercase().contains(".atlassian.net");
-        if is_cloud && !entry.email.trim().is_empty() {
-            cmd.args(["-u", &format!("{}:{token}", entry.email.trim())]);
-        } else {
-            cmd.args(["-H", &format!("Authorization: Bearer {token}")]);
-        }
-        let output = cmd.arg(format!("{base}{path}")).output().ok()?;
+        let base = Self::normalize_base_url(&entry.base_url);
+        let auth_cfg = Self::jira_auth_config(entry, &base);
+        let output = Self::run_curl_with_config(
+            &auth_cfg,
+            &["-H", "Accept: application/json"],
+            &format!("{base}{path}"),
+        )
+        .ok()?;
         if !output.status.success() {
             return None;
         }

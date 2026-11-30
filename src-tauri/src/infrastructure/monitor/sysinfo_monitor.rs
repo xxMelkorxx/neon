@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
 use crate::domain::ports::monitor::ResourceMonitor;
+use crate::utils::path::is_safe_path_segment;
 
 const BYTES_PER_MB: u64 = 1024 * 1024;
 const AGY_PRESENCE_REL: &str = ".gemini/antigravity-cli/presence";
@@ -54,7 +55,7 @@ impl ResourceMonitor for SysinfoMonitor {
             return false;
         }
 
-        // If AgyWarp does not own a PTY for this session, check agy's POSIX presence lock file.
+        // If Neon does not own a PTY for this session, check agy's POSIX presence lock file.
         if ignore_pid.is_none() && is_agy_presence_locked(uuid) {
             return true;
         }
@@ -86,6 +87,9 @@ impl ResourceMonitor for SysinfoMonitor {
 }
 
 fn is_agy_presence_locked(uuid: &str) -> bool {
+    if !is_safe_path_segment(uuid) {
+        return false;
+    }
     let Some(home) = dirs::home_dir() else {
         return false;
     };

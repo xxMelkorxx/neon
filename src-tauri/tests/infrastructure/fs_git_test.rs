@@ -2,15 +2,15 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use agywarp_lib::domain::enums::GitFileStatus;
-use agywarp_lib::domain::ports::filesystem::FileSystemProvider;
-use agywarp_lib::domain::ports::git::GitProvider;
-use agywarp_lib::infrastructure::fs::local_fs::LocalFileSystemProvider;
-use agywarp_lib::infrastructure::git::cli_git::CliGitProvider;
+use neon_lib::domain::enums::GitFileStatus;
+use neon_lib::domain::ports::filesystem::FileSystemProvider;
+use neon_lib::domain::ports::git::GitProvider;
+use neon_lib::infrastructure::fs::local_fs::LocalFileSystemProvider;
+use neon_lib::infrastructure::git::cli_git::CliGitProvider;
 
 #[test]
 fn local_fs_lists_reads_writes_and_deletes_safely() {
-    let root = std::env::temp_dir().join("agywarp_local_fs_test");
+    let root = std::env::temp_dir().join("neon_local_fs_test");
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("docs")).unwrap();
     fs::create_dir_all(root.join(".git/objects")).unwrap();
@@ -61,7 +61,7 @@ fn local_fs_lists_reads_writes_and_deletes_safely() {
 
 #[test]
 fn cli_git_reads_branches_and_creates_new_branch() {
-    let repo = std::env::temp_dir().join("agywarp_cli_git_test");
+    let repo = std::env::temp_dir().join("neon_cli_git_test");
     let _ = fs::remove_dir_all(&repo);
     fs::create_dir_all(&repo).unwrap();
 
