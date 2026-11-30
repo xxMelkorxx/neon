@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus, SessionTagColor};
+use crate::domain::enums::{
+    AgentMode, AgentType, EffortLevel, GitFileStatus, SessionStatus, SessionTagColor,
+};
 
 /// Maximum character length allowed for a user-defined session name.
 pub const MAX_SESSION_NAME_LEN: usize = 64;
@@ -93,4 +95,40 @@ pub struct DiscoveredSession {
     pub disk_bytes: u64,
     pub is_empty: bool,
     pub modified_at: DateTime<Utc>,
+}
+
+/// Single file or directory entry returned by `FileSystemProvider`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileEntry {
+    pub name: String,
+    pub relative_path: String,
+    pub is_dir: bool,
+    pub size_bytes: u64,
+}
+
+/// Local or remote Git branch entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitBranch {
+    pub name: String,
+    pub is_current: bool,
+    pub is_remote: bool,
+}
+
+/// Compact Git commit entry for history visualization.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitCommit {
+    pub hash: String,
+    pub message: String,
+    pub refs: String,
+    pub relative_time: String,
+}
+
+/// Aggregated Git repository overview for a workspace directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitStatusSummary {
+    pub is_repo: bool,
+    pub current_branch: Option<String>,
+    pub branches: Vec<GitBranch>,
+    pub commits: Vec<GitCommit>,
+    pub file_statuses: HashMap<String, GitFileStatus>,
 }

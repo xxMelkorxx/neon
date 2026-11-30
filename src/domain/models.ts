@@ -2,6 +2,7 @@ import {
   AgentMode,
   AgentType,
   EffortLevel,
+  GitFileStatus,
   SessionStatus,
   SessionTagColor,
   ThemeId,
@@ -92,4 +93,39 @@ export interface UpdateSessionMetaPayload {
   model?: string | null;
   effort?: EffortLevel;
   mode?: AgentMode;
+}
+
+export interface FileEntry {
+  name: string;
+  relative_path: string;
+  is_dir: boolean;
+  size_bytes: number;
+}
+
+export interface GitBranch {
+  name: string;
+  is_current: boolean;
+  is_remote: boolean;
+}
+
+export interface GitCommit {
+  hash: string;
+  message: string;
+  refs: string;
+  relative_time: string;
+}
+
+export interface GitStatusSummary {
+  is_repo: boolean;
+  current_branch: string | null;
+  branches: GitBranch[];
+  commits: GitCommit[];
+  file_statuses: Record<string, GitFileStatus>;
+}
+
+export interface PreviewFileState {
+  source: 'project' | 'brain';
+  name: string;
+  relativePath: string;
+  content: string;
 }

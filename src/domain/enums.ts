@@ -46,6 +46,14 @@ export enum CursorStyle {
   Underline = 'underline',
 }
 
+export enum GitFileStatus {
+  Modified = 'modified',
+  Added = 'added',
+  Untracked = 'untracked',
+  Ignored = 'ignored',
+  Conflicted = 'conflicted',
+}
+
 export const TERMINAL_DEFAULT_LINE_HEIGHT = 1.2;
 
 export const TERMINAL_THEME_PALETTES: Readonly<

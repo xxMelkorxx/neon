@@ -4,6 +4,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::errors::DomainError;
 
+/// Working-tree Git status of a project file or directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GitFileStatus {
+    Modified,
+    Added,
+    Untracked,
+    Ignored,
+    Conflicted,
+}
+
 /// Supported CLI agent runtimes managed by AgyWarp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

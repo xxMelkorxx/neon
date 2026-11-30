@@ -38,4 +38,45 @@ describe('useAppStore', () => {
     store.getState().setTheme(ThemeId.CyberViolet);
     expect(store.getState().theme).toBe(ThemeId.CyberViolet);
   });
+
+  it('supports explorer/git panels, file preview, prompt insert, and git branch operations', async () => {
+    const store = createAppStore(new MockBackendClient());
+    await store.getState().bootstrap();
+
+    const projectId = store.getState().activeProjectId!;
+    const initialExplorerOpen = store.getState().explorerPanelOpen;
+    expect(store.getState().gitDrawerOpen).toBe(false);
+
+    store.getState().toggleExplorerPanel();
+    store.getState().toggleGitDrawer();
+    expect(store.getState().explorerPanelOpen).toBe(!initialExplorerOpen);
+    expect(store.getState().gitDrawerOpen).toBe(true);
+
+    await store.getState().refreshGitStatus(projectId);
+    const initialGit = store.getState().gitStatusByProject[projectId];
+    expect(initialGit?.is_repo).toBe(true);
+    expect(initialGit?.current_branch).toBe('main');
+
+    await store.getState().createBranch('feat/workspace-panels');
+    const afterCreate = store.getState().gitStatusByProject[projectId];
+    expect(afterCreate?.current_branch).toBe('feat/workspace-panels');
+    expect(afterCreate?.branches.some((b) => b.name === 'feat/workspace-panels' && b.is_current)).toBe(
+      true,
+    );
+
+    await store.getState().checkoutBranch('main');
+    expect(store.getState().gitStatusByProject[projectId]?.current_branch).toBe('main');
+
+    await store.getState().openFilePreview('project', 'README.md', 'README.md');
+    expect(store.getState().previewFile?.name).toBe('README.md');
+    expect(store.getState().previewFile?.content).toContain('# README.md');
+
+    store.getState().closeFilePreview();
+    expect(store.getState().previewFile).toBeNull();
+
+    store.getState().queuePromptInsert('@README.md ');
+    expect(store.getState().pendingPromptInsert).toBe('@README.md ');
+    store.getState().queuePromptInsert(null);
+    expect(store.getState().pendingPromptInsert).toBeNull();
+  });
 });

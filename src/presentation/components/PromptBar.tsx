@@ -25,6 +25,8 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
   const client = useAppStore((s) => s.client);
   const promptBarOpen = useAppStore((s) => s.promptBarOpen);
   const copyOnSelect = useAppStore((s) => s.copyOnSelect);
+  const pendingPromptInsert = useAppStore((s) => s.pendingPromptInsert);
+  const queuePromptInsert = useAppStore((s) => s.queuePromptInsert);
   const togglePromptBar = useAppStore((s) => s.togglePromptBar);
   const toggleCopyOnSelect = useAppStore((s) => s.toggleCopyOnSelect);
   const sleepSession = useAppStore((s) => s.sleepSession);
@@ -34,6 +36,16 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!pendingPromptInsert) return;
+    setText((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${pendingPromptInsert} `);
+    queuePromptInsert(null);
+    if (!promptBarOpen) {
+      togglePromptBar();
+    }
+    window.requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [pendingPromptInsert, queuePromptInsert, promptBarOpen, togglePromptBar]);
 
   useEffect(() => {
     const el = textareaRef.current;

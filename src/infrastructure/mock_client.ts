@@ -2,6 +2,7 @@ import {
   AgentMode,
   AgentType,
   EffortLevel,
+  GitFileStatus,
   SessionStatus,
   SessionTagColor,
   ThemeId,
@@ -9,6 +10,8 @@ import {
 import {
   AppConfig,
   DiscoveredProject,
+  FileEntry,
+  GitStatusSummary,
   Project,
   PtyExitEvent,
   PtyOutputEvent,
@@ -254,6 +257,111 @@ export class MockBackendClient implements BackendClient {
 
   async saveClipboardImage(sessionId: string): Promise<string> {
     return `/tmp/agywarp-attachments/${sessionId}/clipboard_mock.png`;
+  }
+
+  async listProjectFiles(_projectId: string, relativeDir: string): Promise<FileEntry[]> {
+    if (relativeDir === 'docs') {
+      return [
+        { name: 'mvp-technical-spec.md', relative_path: 'docs/mvp-technical-spec.md', is_dir: false, size_bytes: 4200 },
+      ];
+    }
+    return [
+      { name: 'docs', relative_path: 'docs', is_dir: true, size_bytes: 0 },
+      { name: 'README.md', relative_path: 'README.md', is_dir: false, size_bytes: 1200 },
+    ];
+  }
+
+  async readProjectFile(_projectId: string, relativePath: string): Promise<string> {
+    return `# ${relativePath}\n\nMock project file content.`;
+  }
+
+  async writeProjectFile(): Promise<void> {
+    return;
+  }
+
+  async renameProjectEntry(_projectId: string, relativePath: string, newName: string): Promise<string> {
+    const parts = relativePath.split('/');
+    parts[parts.length - 1] = newName;
+    return parts.join('/');
+  }
+
+  async deleteProjectEntry(): Promise<void> {
+    return;
+  }
+
+  async revealProjectEntry(): Promise<void> {
+    return;
+  }
+
+  async listBrainFiles(): Promise<FileEntry[]> {
+    return [
+      { name: 'scratch', relative_path: 'scratch', is_dir: true, size_bytes: 0 },
+      { name: 'notes.md', relative_path: 'notes.md', is_dir: false, size_bytes: 512 },
+    ];
+  }
+
+  async readBrainFile(_sessionId: string, relativePath: string): Promise<string> {
+    return `# Brain: ${relativePath}\n\nMock session scratch content.`;
+  }
+
+  async writeBrainFile(): Promise<void> {
+    return;
+  }
+
+  async deleteBrainEntry(): Promise<void> {
+    return;
+  }
+
+  async renameBrainEntry(_sessionId: string, relativePath: string, newName: string): Promise<string> {
+    const parts = relativePath.split('/');
+    parts[parts.length - 1] = newName;
+    return parts.join('/');
+  }
+
+  async revealBrainEntry(): Promise<void> {
+    return;
+  }
+
+  async gitStatus(): Promise<GitStatusSummary> {
+    return {
+      is_repo: true,
+      current_branch: 'main',
+      branches: [
+        { name: 'main', is_current: true, is_remote: false },
+        { name: 'feat/phase-2', is_current: false, is_remote: false },
+        { name: 'origin/main', is_current: false, is_remote: true },
+        { name: 'origin/feat/phase-2', is_current: false, is_remote: true },
+      ],
+      commits: [
+        { hash: 'bfaa894', message: 'feat: complete Phase 1 MVP', refs: 'HEAD -> main', relative_time: '20m ago' },
+      ],
+      file_statuses: {
+        'README.md': GitFileStatus.Modified,
+      },
+    };
+  }
+
+  async gitCheckout(_projectId: string, branchName: string): Promise<GitStatusSummary> {
+    const localName = branchName.startsWith('origin/') ? branchName.slice('origin/'.length) : branchName;
+    return {
+      is_repo: true,
+      current_branch: localName,
+      branches: [
+        { name: 'main', is_current: localName === 'main', is_remote: false },
+        { name: localName, is_current: true, is_remote: false },
+        { name: 'origin/main', is_current: false, is_remote: true },
+      ],
+      commits: [
+        { hash: 'bfaa894', message: 'feat: complete Phase 1 MVP', refs: `HEAD -> ${localName}`, relative_time: '20m ago' },
+      ],
+      file_statuses: {
+        'README.md': GitFileStatus.Modified,
+      },
+    };
+  }
+
+  async gitCreateBranch(projectId: string, branchName: string): Promise<GitStatusSummary> {
+    return this.gitCheckout(projectId, branchName);
   }
 
   async onPtyOutput(handler: (event: PtyOutputEvent) => void): Promise<() => void> {

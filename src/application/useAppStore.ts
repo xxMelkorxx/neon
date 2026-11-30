@@ -11,6 +11,8 @@ import {
 import {
   AppConfig,
   DiscoveredProject,
+  GitStatusSummary,
+  PreviewFileState,
   Project,
   Session,
   SessionMetrics,
@@ -76,6 +78,11 @@ export interface AppStoreState {
   copyOnSelect: boolean;
   promptBarOpen: boolean;
   sessionsPanelOpen: boolean;
+  explorerPanelOpen: boolean;
+  gitDrawerOpen: boolean;
+  gitStatusByProject: Record<string, GitStatusSummary>;
+  previewFile: PreviewFileState | null;
+  pendingPromptInsert: string | null;
   pickerActive: boolean;
   toastMessage: string | null;
 
@@ -109,6 +116,14 @@ export interface AppStoreState {
   toggleCopyOnSelect: () => void;
   togglePromptBar: () => void;
   toggleSessionsPanel: () => void;
+  toggleExplorerPanel: () => void;
+  toggleGitDrawer: () => void;
+  refreshGitStatus: (projectId?: string) => Promise<void>;
+  checkoutBranch: (branchName: string) => Promise<void>;
+  createBranch: (branchName: string) => Promise<void>;
+  openFilePreview: (source: 'project' | 'brain', name: string, relativePath: string) => Promise<void>;
+  closeFilePreview: () => void;
+  queuePromptInsert: (snippet: string | null) => void;
   togglePicker: () => void;
   showToast: (message: string | null) => void;
 }
@@ -143,6 +158,11 @@ export function createAppStore(initialClient?: BackendClient) {
     copyOnSelect: true,
     promptBarOpen: true,
     sessionsPanelOpen: true,
+    explorerPanelOpen: true,
+    gitDrawerOpen: false,
+    gitStatusByProject: {},
+    previewFile: null,
+    pendingPromptInsert: null,
     pickerActive: false,
     toastMessage: null,
 
@@ -186,9 +206,10 @@ export function createAppStore(initialClient?: BackendClient) {
 
     selectProject: async (projectId) => {
       const { client } = get();
-      const [sessions, metrics] = await Promise.all([
+      const [sessions, metrics, git] = await Promise.all([
         client.listSessions(projectId),
         client.getRuntimeMetrics(projectId),
+        client.gitStatus(projectId).catch(() => null),
       ]);
 
       set((state) => {
@@ -201,7 +222,11 @@ export function createAppStore(initialClient?: BackendClient) {
           openProjectIds: nextOpen,
           sessionsByProject: { ...state.sessionsByProject, [projectId]: sessions },
           metricsBySession: { ...state.metricsBySession, ...metrics },
+          gitStatusByProject: git
+            ? { ...state.gitStatusByProject, [projectId]: git }
+            : state.gitStatusByProject,
           activeSessionId: sessions[0]?.id ?? null,
+          previewFile: null,
         };
       });
 
@@ -469,6 +494,68 @@ export function createAppStore(initialClient?: BackendClient) {
     toggleCopyOnSelect: () => set((s) => ({ copyOnSelect: !s.copyOnSelect })),
     togglePromptBar: () => set((s) => ({ promptBarOpen: !s.promptBarOpen })),
     toggleSessionsPanel: () => set((s) => ({ sessionsPanelOpen: !s.sessionsPanelOpen })),
+    toggleExplorerPanel: () => set((s) => ({ explorerPanelOpen: !s.explorerPanelOpen })),
+    toggleGitDrawer: () => {
+      const next = !get().gitDrawerOpen;
+      set({ gitDrawerOpen: next });
+      if (next) void get().refreshGitStatus();
+    },
+    refreshGitStatus: async (projectId) => {
+      const targetId = projectId ?? get().activeProjectId;
+      if (!targetId) return;
+      try {
+        const status = await get().client.gitStatus(targetId);
+        set((state) => ({
+          gitStatusByProject: { ...state.gitStatusByProject, [targetId]: status },
+        }));
+      } catch {
+        // Ignore git errors for non-repository folders.
+      }
+    },
+    checkoutBranch: async (branchName) => {
+      const { client, activeProjectId, showToast } = get();
+      if (!activeProjectId) return;
+      try {
+        const status = await client.gitCheckout(activeProjectId, branchName);
+        set((state) => ({
+          gitStatusByProject: { ...state.gitStatusByProject, [activeProjectId]: status },
+        }));
+        showToast(`Switched to branch ${branchName}`);
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    createBranch: async (branchName) => {
+      const { client, activeProjectId, showToast } = get();
+      if (!activeProjectId) return;
+      try {
+        const status = await client.gitCreateBranch(activeProjectId, branchName);
+        set((state) => ({
+          gitStatusByProject: { ...state.gitStatusByProject, [activeProjectId]: status },
+        }));
+        showToast(`Created branch ${branchName}`);
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    openFilePreview: async (source, name, relativePath) => {
+      const { client, activeProjectId, activeSessionId, showToast } = get();
+      try {
+        let content = '';
+        if (source === 'project' && activeProjectId) {
+          content = await client.readProjectFile(activeProjectId, relativePath);
+        } else if (source === 'brain' && activeSessionId) {
+          content = await client.readBrainFile(activeSessionId, relativePath);
+        } else {
+          return;
+        }
+        set({ previewFile: { source, name, relativePath, content } });
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    closeFilePreview: () => set({ previewFile: null }),
+    queuePromptInsert: (pendingPromptInsert) => set({ pendingPromptInsert }),
     togglePicker: () => set((s) => ({ pickerActive: !s.pickerActive })),
     showToast: (toastMessage) => set({ toastMessage }),
   }));

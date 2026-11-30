@@ -2,6 +2,8 @@ import { AgentType } from './enums';
 import {
   AppConfig,
   DiscoveredProject,
+  FileEntry,
+  GitStatusSummary,
   Project,
   PtyExitEvent,
   PtyOutputEvent,
@@ -42,6 +44,21 @@ export interface BackendClient {
   getSessionSnapshot(sessionId: string): Promise<SessionSnapshot | null>;
   getRuntimeMetrics(projectId: string): Promise<Record<string, SessionMetrics>>;
   saveClipboardImage(sessionId: string, bytes: number[]): Promise<string>;
+  listProjectFiles(projectId: string, relativeDir: string): Promise<FileEntry[]>;
+  readProjectFile(projectId: string, relativePath: string): Promise<string>;
+  writeProjectFile(projectId: string, relativePath: string, content: string): Promise<void>;
+  renameProjectEntry(projectId: string, relativePath: string, newName: string): Promise<string>;
+  deleteProjectEntry(projectId: string, relativePath: string): Promise<void>;
+  revealProjectEntry(projectId: string, relativePath: string): Promise<void>;
+  listBrainFiles(sessionId: string, relativeDir: string): Promise<FileEntry[]>;
+  readBrainFile(sessionId: string, relativePath: string): Promise<string>;
+  writeBrainFile(sessionId: string, relativePath: string, content: string): Promise<void>;
+  deleteBrainEntry(sessionId: string, relativePath: string): Promise<void>;
+  renameBrainEntry(sessionId: string, relativePath: string, newName: string): Promise<string>;
+  revealBrainEntry(sessionId: string, relativePath: string): Promise<void>;
+  gitStatus(projectId: string): Promise<GitStatusSummary>;
+  gitCheckout(projectId: string, branchName: string): Promise<GitStatusSummary>;
+  gitCreateBranch(projectId: string, branchName: string): Promise<GitStatusSummary>;
   onPtyOutput(handler: (event: PtyOutputEvent) => void): Promise<() => void>;
   onPtyExit(handler: (event: PtyExitEvent) => void): Promise<() => void>;
 }

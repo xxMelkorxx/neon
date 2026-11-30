@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Terminal as TerminalIcon } from 'lucide-react';
+import { FolderTree, GitBranch, Terminal as TerminalIcon } from 'lucide-react';
 
 import { useAppStore } from './application/useAppStore';
 import {
@@ -9,6 +9,9 @@ import {
   SessionStatus,
 } from './domain/enums';
 import { DevPicker } from './presentation/components/DevPicker';
+import { FileExplorerPanel } from './presentation/components/FileExplorerPanel';
+import { FilePreviewPane } from './presentation/components/FilePreviewPane';
+import { GitBottomDrawer } from './presentation/components/GitBottomDrawer';
 import { PromptBar } from './presentation/components/PromptBar';
 import { SessionsPanel } from './presentation/components/SessionsPanel';
 import { StatusBar } from './presentation/components/StatusBar';
@@ -19,8 +22,21 @@ const METRICS_POLL_MS = 5000;
 const IDLE_CHECK_POLL_MS = 30000;
 const TOAST_TTL_MS = 2200;
 
+const EXPLORER_DEFAULT_WIDTH = 230;
+const EXPLORER_MIN_WIDTH = 170;
+const EXPLORER_MAX_WIDTH = 420;
+
+const PREVIEW_DEFAULT_WIDTH = 380;
+const PREVIEW_MIN_WIDTH = 240;
+const PREVIEW_MAX_WIDTH = 640;
+
+const GIT_DEFAULT_HEIGHT = 175;
+const GIT_MIN_HEIGHT = 120;
+const GIT_MAX_HEIGHT = 360;
+
 /**
- * Root desktop shell assembling all Phase 1 MVP panels.
+ * Root desktop shell assembling Phase 1 + Phase 2 panels
+ * (TopBar, LeftToolRail, Sessions, File Explorer, Terminal, File Preview, Git Drawer).
  *
  * @returns Rendered application shell.
  */
@@ -35,30 +51,57 @@ export const App: React.FC = () => {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const sessionsByProject = useAppStore((s) => s.sessionsByProject);
   const sessionsPanelOpen = useAppStore((s) => s.sessionsPanelOpen);
+  const explorerPanelOpen = useAppStore((s) => s.explorerPanelOpen);
+  const gitDrawerOpen = useAppStore((s) => s.gitDrawerOpen);
+  const previewFile = useAppStore((s) => s.previewFile);
   const toggleSessionsPanel = useAppStore((s) => s.toggleSessionsPanel);
+  const toggleExplorerPanel = useAppStore((s) => s.toggleExplorerPanel);
+  const toggleGitDrawer = useAppStore((s) => s.toggleGitDrawer);
   const theme = useAppStore((s) => s.theme);
   const toastMessage = useAppStore((s) => s.toastMessage);
   const showToast = useAppStore((s) => s.showToast);
 
   const scrollbackReadersRef = useRef<Map<string, () => string>>(new Map());
   const [sessionsWidth, setSessionsWidth] = useState(SESSIONS_PANEL_DEFAULT_WIDTH);
-  const [draggingResizer, setDraggingResizer] = useState(false);
+  const [explorerWidth, setExplorerWidth] = useState(EXPLORER_DEFAULT_WIDTH);
+  const [previewWidth, setPreviewWidth] = useState(PREVIEW_DEFAULT_WIDTH);
+  const [gitHeight, setGitHeight] = useState(GIT_DEFAULT_HEIGHT);
+  const [activeDrag, setActiveDrag] = useState<string | null>(null);
 
-  const handleSessionsResizeStart = (e: React.MouseEvent) => {
+  const startHorizontalDrag = (
+    key: string,
+    currentVal: number,
+    min: number,
+    max: number,
+    invert: boolean,
+    setter: (v: number) => void,
+  ) => (e: React.MouseEvent) => {
     e.preventDefault();
-    setDraggingResizer(true);
+    setActiveDrag(key);
     const startX = e.clientX;
-    const startW = sessionsWidth;
-
     const onMove = (ev: MouseEvent) => {
-      const next = Math.max(
-        SESSIONS_PANEL_MIN_WIDTH,
-        Math.min(SESSIONS_PANEL_MAX_WIDTH, startW + (ev.clientX - startX)),
-      );
-      setSessionsWidth(next);
+      const dx = invert ? startX - ev.clientX : ev.clientX - startX;
+      setter(Math.max(min, Math.min(max, currentVal + dx)));
     };
     const onUp = () => {
-      setDraggingResizer(false);
+      setActiveDrag(null);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startGitResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setActiveDrag('git');
+    const startY = e.clientY;
+    const startH = gitHeight;
+    const onMove = (ev: MouseEvent) => {
+      setGitHeight(Math.max(GIT_MIN_HEIGHT, Math.min(GIT_MAX_HEIGHT, startH + (startY - ev.clientY))));
+    };
+    const onUp = () => {
+      setActiveDrag(null);
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
@@ -143,27 +186,103 @@ export const App: React.FC = () => {
           >
             <TerminalIcon size={15} strokeWidth={1.7} />
           </button>
+          <button
+            type="button"
+            className={`rail-btn ${explorerPanelOpen ? 'active' : ''}`}
+            onClick={toggleExplorerPanel}
+            title="Toggle File Explorer (Project & Brain)"
+          >
+            <FolderTree size={15} strokeWidth={1.7} />
+          </button>
+          <div style={{ flex: 1 }} />
+          <button
+            type="button"
+            className={`rail-btn ${gitDrawerOpen ? 'active' : ''}`}
+            onClick={toggleGitDrawer}
+            title="Toggle Git Branches Drawer"
+          >
+            <GitBranch size={15} strokeWidth={1.7} />
+          </button>
         </aside>
 
         {sessionsPanelOpen && (
           <>
             <SessionsPanel width={sessionsWidth} onCaptureScrollback={captureScrollback} />
             <div
-              className={`resizer-v ${draggingResizer ? 'dragging' : ''}`}
-              onMouseDown={handleSessionsResizeStart}
+              className={`resizer-v ${activeDrag === 'sessions' ? 'dragging' : ''}`}
+              onMouseDown={startHorizontalDrag(
+                'sessions',
+                sessionsWidth,
+                SESSIONS_PANEL_MIN_WIDTH,
+                SESSIONS_PANEL_MAX_WIDTH,
+                false,
+                setSessionsWidth,
+              )}
             />
           </>
         )}
 
-        <main className="center-col" data-component="TerminalWorkspace">
-          <TerminalPane
-            project={activeProject}
-            session={activeSession}
-            activeSessions={allActiveSessions}
-            registerScrollbackReader={registerScrollbackReader}
-          />
-          <PromptBar session={activeSession} onCaptureScrollback={captureScrollback} />
-        </main>
+        {explorerPanelOpen && (
+          <>
+            <FileExplorerPanel
+              width={explorerWidth}
+              project={activeProject}
+              session={activeSession}
+            />
+            <div
+              className={`resizer-v ${activeDrag === 'explorer' ? 'dragging' : ''}`}
+              onMouseDown={startHorizontalDrag(
+                'explorer',
+                explorerWidth,
+                EXPLORER_MIN_WIDTH,
+                EXPLORER_MAX_WIDTH,
+                false,
+                setExplorerWidth,
+              )}
+            />
+          </>
+        )}
+
+        <div className="workspace-main-col">
+          <div className="workspace-center-row">
+            <main className="center-col" data-component="TerminalWorkspace">
+              <TerminalPane
+                project={activeProject}
+                session={activeSession}
+                activeSessions={allActiveSessions}
+                registerScrollbackReader={registerScrollbackReader}
+              />
+              <PromptBar session={activeSession} onCaptureScrollback={captureScrollback} />
+            </main>
+
+            {previewFile && (
+              <>
+                <div
+                  className={`resizer-v ${activeDrag === 'preview' ? 'dragging' : ''}`}
+                  onMouseDown={startHorizontalDrag(
+                    'preview',
+                    previewWidth,
+                    PREVIEW_MIN_WIDTH,
+                    PREVIEW_MAX_WIDTH,
+                    true,
+                    setPreviewWidth,
+                  )}
+                />
+                <FilePreviewPane width={previewWidth} />
+              </>
+            )}
+          </div>
+
+          {gitDrawerOpen && (
+            <>
+              <div
+                className={`resizer-h ${activeDrag === 'git' ? 'dragging' : ''}`}
+                onMouseDown={startGitResize}
+              />
+              <GitBottomDrawer height={gitHeight} />
+            </>
+          )}
+        </div>
       </div>
 
       <StatusBar session={activeSession} />

@@ -3,6 +3,7 @@ import {
   Crosshair,
   Folder,
   FolderOpen,
+  GitBranch,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -31,6 +32,8 @@ export const TopBar: React.FC = () => {
   const discoveredProjects = useAppStore((s) => s.discoveredProjects);
   const installedAgents = useAppStore((s) => s.installedAgents);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
+  const gitStatusByProject = useAppStore((s) => s.gitStatusByProject);
+  const toggleGitDrawer = useAppStore((s) => s.toggleGitDrawer);
   const theme = useAppStore((s) => s.theme);
   const terminalFontFamily = useAppStore((s) => s.terminalFontFamily);
   const terminalFontSize = useAppStore((s) => s.terminalFontSize);
@@ -63,6 +66,7 @@ export const TopBar: React.FC = () => {
 
   const openProjects = projects.filter((p) => openProjectIds.includes(p.id));
   const registeredByPath = new Map(projects.map((p) => [p.path, p]));
+  const activeGit = activeProjectId ? gitStatusByProject[activeProjectId] : null;
 
   const cliAgentsPresent = installedAgents.filter((a) => a !== AgentType.Zsh);
   const filteredDiscovered =
@@ -165,6 +169,18 @@ export const TopBar: React.FC = () => {
           <Plus size={14} strokeWidth={1.7} />
           <span>Project</span>
         </button>
+
+        {activeGit?.is_repo && activeGit.current_branch && (
+          <button
+            type="button"
+            className="git-pill"
+            onClick={toggleGitDrawer}
+            title="Toggle Git branches drawer"
+          >
+            <GitBranch size={12} strokeWidth={1.7} />
+            <span>{activeGit.current_branch}</span>
+          </button>
+        )}
 
         <select
           className="theme-select"

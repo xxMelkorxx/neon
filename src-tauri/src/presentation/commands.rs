@@ -6,7 +6,10 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::config::schema::AppConfig;
 use crate::domain::enums::AgentType;
-use crate::domain::models::{DiscoveredProject, Project, Session, SessionMetrics, SessionSnapshot};
+use crate::domain::models::{
+    DiscoveredProject, FileEntry, GitStatusSummary, Project, Session, SessionMetrics,
+    SessionSnapshot,
+};
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback};
 use crate::presentation::dto::{
     AddProjectRequest, CreateSessionRequest, PtyExitEvent, PtyOutputEvent,
@@ -472,5 +475,368 @@ pub fn save_clipboard_image(
         .session_service
         .save_clipboard_image(&session_id, &bytes)
         .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
+/// Lists direct children of a directory inside a project workspace.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+/// * `relative_dir` - Relative subdirectory path (empty for root).
+///
+/// # Returns
+/// Sorted list of `FileEntry` items.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn list_project_files(
+    state: State<'_, AppState>,
+    project_id: String,
+    relative_dir: String,
+) -> Result<Vec<FileEntry>, String> {
+    state
+        .workspace_service
+        .list_project_files(&project_id, &relative_dir)
+        .map_err(|e| e.to_string())
+}
+
+/// Reads UTF-8 text content of a project file.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+/// * `relative_path` - Relative path inside the project.
+///
+/// # Returns
+/// File contents string.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn read_project_file(
+    state: State<'_, AppState>,
+    project_id: String,
+    relative_path: String,
+) -> Result<String, String> {
+    state
+        .workspace_service
+        .read_project_file(&project_id, &relative_path)
+        .map_err(|e| e.to_string())
+}
+
+/// Writes UTF-8 text content to a project file.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+/// * `relative_path` - Relative path inside the project.
+/// * `content` - Updated file text.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn write_project_file(
+    state: State<'_, AppState>,
+    project_id: String,
+    relative_path: String,
+    content: String,
+) -> Result<(), String> {
+    state
+        .workspace_service
+        .write_project_file(&project_id, &relative_path, &content)
+        .map_err(|e| e.to_string())
+}
+
+/// Lists files inside a session's Brain/Scratch storage directory.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `relative_dir` - Relative subdirectory inside session storage.
+///
+/// # Returns
+/// Sorted list of `FileEntry` items.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn list_brain_files(
+    state: State<'_, AppState>,
+    session_id: String,
+    relative_dir: String,
+) -> Result<Vec<FileEntry>, String> {
+    state
+        .workspace_service
+        .list_brain_files(&session_id, &relative_dir)
+        .map_err(|e| e.to_string())
+}
+
+/// Reads UTF-8 content of a file inside a session's Brain/Scratch directory.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `relative_path` - Relative path inside session storage.
+///
+/// # Returns
+/// File content string.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn read_brain_file(
+    state: State<'_, AppState>,
+    session_id: String,
+    relative_path: String,
+) -> Result<String, String> {
+    state
+        .workspace_service
+        .read_brain_file(&session_id, &relative_path)
+        .map_err(|e| e.to_string())
+}
+
+/// Writes updated UTF-8 content to a file inside a session's Brain/Scratch directory.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `relative_path` - Relative path inside session storage.
+/// * `content` - Updated text.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn write_brain_file(
+    state: State<'_, AppState>,
+    session_id: String,
+    relative_path: String,
+    content: String,
+) -> Result<(), String> {
+    state
+        .workspace_service
+        .write_brain_file(&session_id, &relative_path, &content)
+        .map_err(|e| e.to_string())
+}
+
+/// Deletes a file or directory inside a session's Brain/Scratch storage.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `relative_path` - Relative path to delete.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn delete_brain_entry(
+    state: State<'_, AppState>,
+    session_id: String,
+    relative_path: String,
+) -> Result<(), String> {
+    state
+        .workspace_service
+        .delete_brain_entry(&session_id, &relative_path)
+        .map_err(|e| e.to_string())
+}
+
+/// Renames a file or directory inside a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+/// * `relative_path` - Existing relative path.
+/// * `new_name` - New entry name.
+///
+/// # Returns
+/// New relative path.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn rename_project_entry(
+    state: State<'_, AppState>,
+    project_id: String,
+    relative_path: String,
+    new_name: String,
+) -> Result<String, String> {
+    state
+        .workspace_service
+        .rename_project_entry(&project_id, &relative_path, &new_name)
+        .map_err(|e| e.to_string())
+}
+
+/// Deletes a file or directory inside a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+/// * `relative_path` - Relative path to delete.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn delete_project_entry(
+    state: State<'_, AppState>,
+    project_id: String,
+    relative_path: String,
+) -> Result<(), String> {
+    state
+        .workspace_service
+        .delete_project_entry(&project_id, &relative_path)
+        .map_err(|e| e.to_string())
+}
+
+/// Reveals a project file or directory in the host OS file manager.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+/// * `relative_path` - Relative path inside the project.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn reveal_project_entry(
+    state: State<'_, AppState>,
+    project_id: String,
+    relative_path: String,
+) -> Result<(), String> {
+    state
+        .workspace_service
+        .reveal_project_entry(&project_id, &relative_path)
+        .map_err(|e| e.to_string())
+}
+
+/// Renames a file or directory inside a session's Brain/Scratch storage.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `relative_path` - Existing relative path.
+/// * `new_name` - New entry name.
+///
+/// # Returns
+/// New relative path.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn rename_brain_entry(
+    state: State<'_, AppState>,
+    session_id: String,
+    relative_path: String,
+    new_name: String,
+) -> Result<String, String> {
+    state
+        .workspace_service
+        .rename_brain_entry(&session_id, &relative_path, &new_name)
+        .map_err(|e| e.to_string())
+}
+
+/// Reveals a Brain/Scratch file or directory in the host OS file manager.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `relative_path` - Relative path inside session storage.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn reveal_brain_entry(
+    state: State<'_, AppState>,
+    session_id: String,
+    relative_path: String,
+) -> Result<(), String> {
+    state
+        .workspace_service
+        .reveal_brain_entry(&session_id, &relative_path)
+        .map_err(|e| e.to_string())
+}
+
+/// Returns Git branches and recent commits for a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+///
+/// # Returns
+/// `GitStatusSummary`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn git_status(state: State<'_, AppState>, project_id: String) -> Result<GitStatusSummary, String> {
+    state
+        .workspace_service
+        .git_status(&project_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Checks out an existing Git branch in a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+/// * `branch_name` - Branch to check out.
+///
+/// # Returns
+/// Updated `GitStatusSummary`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn git_checkout(
+    state: State<'_, AppState>,
+    project_id: String,
+    branch_name: String,
+) -> Result<GitStatusSummary, String> {
+    state
+        .workspace_service
+        .git_checkout(&project_id, &branch_name)
+        .map_err(|e| e.to_string())
+}
+
+/// Creates and checks out a new Git branch in a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+/// * `branch_name` - New branch name.
+///
+/// # Returns
+/// Updated `GitStatusSummary`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn git_create_branch(
+    state: State<'_, AppState>,
+    project_id: String,
+    branch_name: String,
+) -> Result<GitStatusSummary, String> {
+    state
+        .workspace_service
+        .git_create_branch(&project_id, &branch_name)
         .map_err(|e| e.to_string())
 }

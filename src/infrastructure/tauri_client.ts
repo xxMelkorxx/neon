@@ -5,6 +5,8 @@ import { AgentType } from '../domain/enums';
 import {
   AppConfig,
   DiscoveredProject,
+  FileEntry,
+  GitStatusSummary,
   Project,
   PtyExitEvent,
   PtyOutputEvent,
@@ -110,6 +112,66 @@ export class TauriBackendClient implements BackendClient {
 
   async saveClipboardImage(sessionId: string, bytes: number[]): Promise<string> {
     return invoke<string>('save_clipboard_image', { sessionId, bytes });
+  }
+
+  async listProjectFiles(projectId: string, relativeDir: string): Promise<FileEntry[]> {
+    return invoke<FileEntry[]>('list_project_files', { projectId, relativeDir });
+  }
+
+  async readProjectFile(projectId: string, relativePath: string): Promise<string> {
+    return invoke<string>('read_project_file', { projectId, relativePath });
+  }
+
+  async writeProjectFile(projectId: string, relativePath: string, content: string): Promise<void> {
+    await invoke<void>('write_project_file', { projectId, relativePath, content });
+  }
+
+  async renameProjectEntry(projectId: string, relativePath: string, newName: string): Promise<string> {
+    return invoke<string>('rename_project_entry', { projectId, relativePath, newName });
+  }
+
+  async deleteProjectEntry(projectId: string, relativePath: string): Promise<void> {
+    await invoke<void>('delete_project_entry', { projectId, relativePath });
+  }
+
+  async revealProjectEntry(projectId: string, relativePath: string): Promise<void> {
+    await invoke<void>('reveal_project_entry', { projectId, relativePath });
+  }
+
+  async listBrainFiles(sessionId: string, relativeDir: string): Promise<FileEntry[]> {
+    return invoke<FileEntry[]>('list_brain_files', { sessionId, relativeDir });
+  }
+
+  async readBrainFile(sessionId: string, relativePath: string): Promise<string> {
+    return invoke<string>('read_brain_file', { sessionId, relativePath });
+  }
+
+  async writeBrainFile(sessionId: string, relativePath: string, content: string): Promise<void> {
+    await invoke<void>('write_brain_file', { sessionId, relativePath, content });
+  }
+
+  async deleteBrainEntry(sessionId: string, relativePath: string): Promise<void> {
+    await invoke<void>('delete_brain_entry', { sessionId, relativePath });
+  }
+
+  async renameBrainEntry(sessionId: string, relativePath: string, newName: string): Promise<string> {
+    return invoke<string>('rename_brain_entry', { sessionId, relativePath, newName });
+  }
+
+  async revealBrainEntry(sessionId: string, relativePath: string): Promise<void> {
+    await invoke<void>('reveal_brain_entry', { sessionId, relativePath });
+  }
+
+  async gitStatus(projectId: string): Promise<GitStatusSummary> {
+    return invoke<GitStatusSummary>('git_status', { projectId });
+  }
+
+  async gitCheckout(projectId: string, branchName: string): Promise<GitStatusSummary> {
+    return invoke<GitStatusSummary>('git_checkout', { projectId, branchName });
+  }
+
+  async gitCreateBranch(projectId: string, branchName: string): Promise<GitStatusSummary> {
+    return invoke<GitStatusSummary>('git_create_branch', { projectId, branchName });
   }
 
   async onPtyOutput(handler: (event: PtyOutputEvent) => void): Promise<() => void> {

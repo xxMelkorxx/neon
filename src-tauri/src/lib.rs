@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::application::project_service::ProjectService;
 use crate::application::session_service::SessionService;
+use crate::application::workspace_service::WorkspaceService;
 use crate::config::loader::load_config_from_path;
 use crate::domain::enums::AgentType;
 use crate::domain::ports::agent::AgentAdapter;
@@ -18,6 +19,8 @@ use crate::infrastructure::adapters::agy::AgyAdapter;
 use crate::infrastructure::adapters::generic_cli::GenericCliAdapter;
 use crate::infrastructure::adapters::shell::ShellAdapter;
 use crate::infrastructure::discovery::cli_discovery::CliProjectDiscovery;
+use crate::infrastructure::fs::local_fs::LocalFileSystemProvider;
+use crate::infrastructure::git::cli_git::CliGitProvider;
 use crate::infrastructure::monitor::sysinfo_monitor::SysinfoMonitor;
 use crate::infrastructure::persistence::sqlite::connection::SqliteDatabase;
 use crate::infrastructure::persistence::sqlite::project_repo::SqliteProjectRepository;
@@ -80,13 +83,20 @@ pub fn run() {
         config.clone(),
     ));
     let session_service = Arc::new(SessionService::new(
-        project_repo,
-        session_repo,
+        project_repo.clone(),
+        session_repo.clone(),
         pty_provider,
-        adapters,
+        adapters.clone(),
         discovery,
         monitor,
         config.clone(),
+    ));
+    let workspace_service = Arc::new(WorkspaceService::new(
+        project_repo,
+        session_repo,
+        Arc::new(LocalFileSystemProvider::new()),
+        Arc::new(CliGitProvider::new()),
+        adapters,
     ));
 
     // Reset any sessions left as `Active` from a previous run or crash.
@@ -97,6 +107,7 @@ pub fn run() {
         config,
         project_service,
         session_service,
+        workspace_service,
     };
 
     let app = tauri::Builder::default()
@@ -123,6 +134,21 @@ pub fn run() {
             presentation::commands::get_session_snapshot,
             presentation::commands::get_runtime_metrics,
             presentation::commands::save_clipboard_image,
+            presentation::commands::list_project_files,
+            presentation::commands::read_project_file,
+            presentation::commands::write_project_file,
+            presentation::commands::rename_project_entry,
+            presentation::commands::delete_project_entry,
+            presentation::commands::reveal_project_entry,
+            presentation::commands::list_brain_files,
+            presentation::commands::read_brain_file,
+            presentation::commands::write_brain_file,
+            presentation::commands::delete_brain_entry,
+            presentation::commands::rename_brain_entry,
+            presentation::commands::reveal_brain_entry,
+            presentation::commands::git_status,
+            presentation::commands::git_checkout,
+            presentation::commands::git_create_branch,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AgyWarp Tauri application");
