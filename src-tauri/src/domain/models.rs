@@ -1,0 +1,96 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus, SessionTagColor};
+
+/// Maximum character length allowed for a user-defined session name.
+pub const MAX_SESSION_NAME_LEN: usize = 64;
+
+/// Workspace project registered in AgyWarp.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub default_agent: AgentType,
+    pub sort_order: i32,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Terminal or AI CLI session belonging to a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Session {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub agent_type: AgentType,
+    pub external_uuid: Option<String>,
+    pub status: SessionStatus,
+    pub tag_color: Option<SessionTagColor>,
+    pub pinned: bool,
+    pub is_empty: bool,
+    pub model: Option<String>,
+    pub effort: EffortLevel,
+    pub mode: AgentMode,
+    pub last_active_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Saved terminal scrollback captured prior to session hibernation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionSnapshot {
+    pub session_id: String,
+    pub scrollback_text: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Command invocation specification produced by an `AgentAdapter`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandSpec {
+    pub program: String,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: HashMap<String, String>,
+}
+
+/// Live resource consumption and external-lock status for a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionMetrics {
+    pub ram_mb: u64,
+    pub disk_bytes: u64,
+    pub is_open_externally: bool,
+}
+
+/// Provider-agnostic issue representation for external trackers (e.g. Jira, Linear).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackerIssue {
+    pub key: String,
+    pub title: String,
+    pub description: String,
+    pub status: String,
+    pub url: Option<String>,
+}
+
+/// Workspace project auto-discovered from existing CLI agent session directories.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscoveredProject {
+    pub name: String,
+    pub path: String,
+    pub source_agent: AgentType,
+    pub agents: Vec<AgentType>,
+    pub session_count: usize,
+}
+
+/// Existing CLI session discovered on disk for a specific project path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscoveredSession {
+    pub external_uuid: String,
+    pub title: Option<String>,
+    pub agent_type: AgentType,
+    pub disk_bytes: u64,
+    pub is_empty: bool,
+    pub modified_at: DateTime<Utc>,
+}

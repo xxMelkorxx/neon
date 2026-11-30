@@ -1,0 +1,476 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::config::schema::AppConfig;
+use crate::domain::enums::AgentType;
+use crate::domain::models::{DiscoveredProject, Project, Session, SessionMetrics, SessionSnapshot};
+use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback};
+use crate::presentation::dto::{
+    AddProjectRequest, CreateSessionRequest, PtyExitEvent, PtyOutputEvent,
+    UpdateSessionMetaRequest,
+};
+use crate::presentation::state::AppState;
+
+const EVENT_PTY_OUTPUT: &str = "pty:output";
+const EVENT_PTY_EXIT: &str = "pty:exit";
+
+fn build_callbacks(app: AppHandle) -> (PtyOutputCallback, PtyExitCallback) {
+    let app_out = app.clone();
+    let on_output: PtyOutputCallback = Arc::new(move |session_id, data| {
+        let _ = app_out.emit(EVENT_PTY_OUTPUT, PtyOutputEvent { session_id, data });
+    });
+
+    let on_exit: PtyExitCallback = Arc::new(move |session_id, exit_code| {
+        let _ = app.emit(
+            EVENT_PTY_EXIT,
+            PtyExitEvent {
+                session_id,
+                exit_code,
+            },
+        );
+    });
+
+    (on_output, on_exit)
+}
+
+/// Returns the loaded application configuration.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+///
+/// # Returns
+/// Cloned `AppConfig`.
+#[tauri::command]
+pub fn get_config(state: State<'_, AppState>) -> AppConfig {
+    state.config.clone()
+}
+
+/// Lists all registered projects.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+///
+/// # Returns
+/// Vector of `Project` records.
+///
+/// # Errors
+/// Returns an error message string if persistence fails.
+#[tauri::command]
+pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
+    state
+        .project_service
+        .list_projects()
+        .map_err(|e| e.to_string())
+}
+
+/// Discovers local projects that already contain CLI agent sessions or configuration folders.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+///
+/// # Returns
+/// List of `DiscoveredProject` entries.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn discover_projects(state: State<'_, AppState>) -> Result<Vec<DiscoveredProject>, String> {
+    state
+        .project_service
+        .discover_projects()
+        .map_err(|e| e.to_string())
+}
+
+/// Opens a native OS folder selection dialog and returns the chosen path.
+///
+/// # Args
+/// * `app` - Tauri application handle.
+///
+/// # Returns
+/// Selected directory path string, or `None` if cancelled.
+#[tauri::command]
+pub fn pick_directory(app: AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|fp| fp.into_path().ok())
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Registers a new workspace project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `request` - Project creation payload.
+///
+/// # Returns
+/// Created `Project`.
+///
+/// # Errors
+/// Returns a validation or persistence error string.
+#[tauri::command]
+pub fn add_project(
+    state: State<'_, AppState>,
+    request: AddProjectRequest,
+) -> Result<Project, String> {
+    state
+        .project_service
+        .add_project(&request.name, &request.path, request.default_agent)
+        .map_err(|e| e.to_string())
+}
+
+/// Detects which supported CLI agents are installed in `PATH`.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+///
+/// # Returns
+/// Vector of installed `AgentType` values.
+#[tauri::command]
+pub fn detect_installed_agents(state: State<'_, AppState>) -> Vec<AgentType> {
+    state.project_service.detect_installed_agents()
+}
+
+/// Deletes a registered project and its sessions, optionally purging CLI session folders.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+/// * `purge_cli_sessions` - Whether to also delete CLI session metadata folders.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn delete_project(
+    state: State<'_, AppState>,
+    project_id: String,
+    purge_cli_sessions: bool,
+) -> Result<(), String> {
+    state
+        .project_service
+        .delete_project(&project_id, purge_cli_sessions)
+        .map_err(|e| e.to_string())
+}
+
+/// Lists all sessions belonging to a project (auto-syncing discovered CLI sessions).
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Parent project identifier.
+///
+/// # Returns
+/// Vector of `Session` records.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn list_sessions(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<Session>, String> {
+    state
+        .session_service
+        .list_by_project(&project_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Permanently deletes a session and its on-disk CLI files.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn delete_session(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
+    state
+        .session_service
+        .delete_session(&session_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Permanently deletes all empty sessions belonging to a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+///
+/// # Returns
+/// Count of removed empty sessions.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn delete_empty_sessions(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<usize, String> {
+    state
+        .session_service
+        .delete_empty_sessions(&project_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Creates a new session and spawns its backing PTY.
+///
+/// # Args
+/// * `app` - Tauri application handle for event emission.
+/// * `state` - Managed `AppState`.
+/// * `request` - Session creation request.
+///
+/// # Returns
+/// Created active `Session`.
+///
+/// # Errors
+/// Returns an error string if creation or PTY spawn fails.
+#[tauri::command]
+pub fn create_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: CreateSessionRequest,
+) -> Result<Session, String> {
+    let (on_output, on_exit) = build_callbacks(app);
+    state
+        .session_service
+        .create_and_spawn(
+            &request.project_id,
+            &request.name,
+            request.agent_type,
+            request.cols,
+            request.rows,
+            on_output,
+            on_exit,
+        )
+        .map_err(|e| e.to_string())
+}
+
+/// Hibernates an active session and persists its scrollback snapshot.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `scrollback_text` - Captured terminal scrollback text.
+///
+/// # Returns
+/// Updated `Session` in sleeping status.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn sleep_session(
+    state: State<'_, AppState>,
+    session_id: String,
+    scrollback_text: String,
+) -> Result<Session, String> {
+    state
+        .session_service
+        .sleep_session(&session_id, &scrollback_text)
+        .map_err(|e| e.to_string())
+}
+
+/// Hibernates all active sessions idle longer than `auto_sleep_minutes`.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+///
+/// # Returns
+/// List of session IDs that were hibernated.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn hibernate_idle_sessions(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    state
+        .session_service
+        .hibernate_idle_sessions()
+        .map_err(|e| e.to_string())
+}
+
+/// Wakes a sleeping session and spawns its resume command.
+///
+/// # Args
+/// * `app` - Tauri application handle.
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `cols` - Terminal width in columns.
+/// * `rows` - Terminal height in rows.
+///
+/// # Returns
+/// Updated `Session` in active status.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn wake_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<Session, String> {
+    let (on_output, on_exit) = build_callbacks(app);
+    state
+        .session_service
+        .wake_session(&session_id, cols, rows, on_output, on_exit)
+        .map_err(|e| e.to_string())
+}
+
+/// Writes UTF-8 input to an active PTY.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `data` - Input payload.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn pty_write(
+    state: State<'_, AppState>,
+    session_id: String,
+    data: String,
+) -> Result<(), String> {
+    state
+        .session_service
+        .write_input(&session_id, &data)
+        .map_err(|e| e.to_string())
+}
+
+/// Resizes an active PTY window.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+/// * `cols` - New column count.
+/// * `rows` - New row count.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn pty_resize(
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    state
+        .session_service
+        .resize(&session_id, cols, rows)
+        .map_err(|e| e.to_string())
+}
+
+/// Updates session metadata such as name, color strip, pin, or model flags.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `request` - Metadata update payload.
+///
+/// # Returns
+/// Updated `Session`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn update_session_meta(
+    state: State<'_, AppState>,
+    request: UpdateSessionMetaRequest,
+) -> Result<Session, String> {
+    state
+        .session_service
+        .update_metadata(
+            &request.session_id,
+            request.name,
+            request.tag_color,
+            request.pinned,
+            request.external_uuid,
+            request.model,
+            request.effort,
+            request.mode,
+        )
+        .map_err(|e| e.to_string())
+}
+
+/// Returns the saved scrollback snapshot for a session if available.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+///
+/// # Returns
+/// Optional `SessionSnapshot`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn get_session_snapshot(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Option<SessionSnapshot>, String> {
+    state
+        .session_service
+        .get_snapshot(&session_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Returns live RAM and disk usage metrics for all sessions of a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Target project identifier.
+///
+/// # Returns
+/// Map of `session_id -> SessionMetrics`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn get_runtime_metrics(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<HashMap<String, SessionMetrics>, String> {
+    state
+        .session_service
+        .project_metrics(&project_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Saves pasted clipboard PNG bytes into a temporary attachment file.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Owning session identifier.
+/// * `bytes` - Raw PNG byte vector.
+///
+/// # Returns
+/// Absolute filesystem path to the saved image.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn save_clipboard_image(
+    state: State<'_, AppState>,
+    session_id: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    state
+        .session_service
+        .save_clipboard_image(&session_id, &bytes)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}

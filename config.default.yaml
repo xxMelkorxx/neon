@@ -1,0 +1,38 @@
+app:
+  theme: neon_teal
+  auto_cleanup_sessions: false
+
+terminal:
+  font_family: "JetBrains Mono, SF Mono, Menlo, Monaco, Consolas, monospace"
+  font_size: 13
+  copy_on_select: true
+  scrollback_lines: 10000
+  resize_debounce_ms: 40
+
+sessions:
+  default_agent: agy
+  auto_sleep_minutes: 20
+  idle_check_interval_sec: 30
+  snapshot_max_bytes: 131072
+
+agents:
+  agy:
+    binary: agy
+    default_model: "Gemini 4 Neon"
+    default_effort: medium
+    default_mode: auto
+  claude:
+    binary: claude
+    default_model: "Claude Sonnet 4"
+    default_effort: medium
+    default_mode: auto
+  qwen:
+    binary: qwen
+    default_model: "Qwen3-Coder"
+    default_effort: medium
+    default_mode: auto
+  zsh:
+    binary: /bin/zsh
+    default_model: ""
+    default_effort: medium
+    default_mode: auto

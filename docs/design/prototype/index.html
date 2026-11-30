@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="neon-teal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgyWarp — Интерактивный прототип v2</title>
+  <style>
+    /* ============== THEMES ============== */
+    :root, [data-theme="neon-teal"] {
+      --bg-app: #080e12;
+      --bg-panel: #0c141a;
+      --bg-panel-alt: #0f1920;
+      --bg-elevated: #13202a;
+      --bg-hover: #172632;
+      --bg-active: #1a2e3d;
+      --border: #1a2934;
+      --border-strong: #263c4c;
+      --text-primary: #dce7ef;
+      --text-secondary: #8aa0b0;
+      --text-muted: #536878;
+      --accent: #4ecdc4;
+      --accent-soft: rgba(78, 205, 196, 0.14);
+      --accent-glow: rgba(78, 205, 196, 0.35);
+      --accent-secondary: #58a6ff;
+      --accent-amber: #e2b86b;
+      --accent-green: #4ade80;
+      --accent-red: #f87171;
+      --accent-purple: #b794f4;
+    }
+
+    [data-theme="cyber-violet"] {
+      --bg-app: #090810;
+      --bg-panel: #0e0c18;
+      --bg-panel-alt: #12101f;
+      --bg-elevated: #181529;
+      --bg-hover: #1e1a33;
+      --bg-active: #252040;
+      --border: #201c34;
+      --border-strong: #312a4f;
+      --text-primary: #e4e1f5;
+      --text-secondary: #9892b8;
+      --text-muted: #5f597d;
+      --accent: #a78bfa;
+      --accent-soft: rgba(167, 139, 250, 0.15);
+      --accent-glow: rgba(167, 139, 250, 0.35);
+      --accent-secondary: #f472b6;
+      --accent-amber: #fbbf24;
+      --accent-green: #4ade80;
+      --accent-red: #fb7185;
+      --accent-purple: #c084fc;
+    }
+
+    [data-theme="emerald-matrix"] {
+      --bg-app: #070d0b;
+      --bg-panel: #0b1411;
+      --bg-panel-alt: #0e1915;
+      --bg-elevated: #12211c;
+      --bg-hover: #162922;
+      --bg-active: #1a332a;
+      --border: #172b24;
+      --border-strong: #234036;
+      --text-primary: #daf0e7;
+      --text-secondary: #83a89a;
+      --text-muted: #4d6e62;
+      --accent: #34d399;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-glow: rgba(52, 211, 153, 0.35);
+      --accent-secondary: #2dd4bf;
+      --accent-amber: #eab308;
+      --accent-green: #4ade80;
+      --accent-red: #f87171;
+      --accent-purple: #a78bfa;
+    }
+
+    [data-theme="arctic-ice"] {
+      --bg-app: #070b12;
+      --bg-panel: #0b111c;
+      --bg-panel-alt: #0f1726;
+      --bg-elevated: #131e30;
+      --bg-hover: #18253b;
+      --bg-active: #1d2d47;
+      --border: #19263b;
+      --border-strong: #263957;
+      --text-primary: #e0ecfa;
+      --text-secondary: #8aa2c2;
+      --text-muted: #526885;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.15);
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --accent-secondary: #818cf8;
+      --accent-amber: #f59e0b;
+      --accent-green: #4ade80;
+      --accent-red: #f87171;
+      --accent-purple: #a78bfa;
+    }
+
+    [data-theme="amber-carbon"] {
+      --bg-app: #0d0b09;
+      --bg-panel: #14110e;
+      --bg-panel-alt: #191511;
+      --bg-elevated: #211c16;
+      --bg-hover: #29221b;
+      --bg-active: #332a20;
+      --border: #262019;
+      --border-strong: #3b3126;
+      --text-primary: #efe7dc;
+      --text-secondary: #a89a88;
+      --text-muted: #6e6254;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.15);
+      --accent-glow: rgba(245, 158, 11, 0.35);
+      --accent-secondary: #fb923c;
+      --accent-amber: #fbbf24;
+      --accent-green: #4ade80;
+      --accent-red: #f87171;
+      --accent-purple: #c084fc;
+    }
+
+    :root {
+      --mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --rail-w: 38px;
+      --topbar-h: 38px;
+      --statusbar-h: 26px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--sans);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    svg.ico {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+    svg.ico-sm { width: 13px; height: 13px; }
+    svg.ico-xs { width: 11px; height: 11px; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+    .app { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+    /* TOP BAR */
+    .topbar {
+      height: var(--topbar-h);
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 10px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .traffic-lights { display: flex; gap: 6px; margin-right: 4px; }
+    .tl { width: 11px; height: 11px; border-radius: 50%; }
+    .tl-r { background: #ff5f56; }
+    .tl-y { background: #ffbd2e; }
+    .tl-g { background: #27c93f; }
+
+    .project-tabs { display: flex; align-items: center; gap: 4px; flex: 1; overflow-x: auto; }
+    .project-tab {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .project-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .project-tab.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .project-tab.active svg.ico { color: var(--accent); }
+    .project-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .project-tab:not(.active) .project-badge {
+      background: rgba(139, 160, 176, 0.08);
+      color: var(--text-muted);
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 7px;
+      font-size: 12px;
+      gap: 5px;
+      transition: all 0.12s;
+    }
+    .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .icon-btn.active { background: var(--bg-active); color: var(--accent); border-color: var(--border-strong); }
+
+    .topbar-right { display: flex; align-items: center; gap: 6px; }
+
+    .theme-select {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 6px;
+      padding: 3px 7px;
+      font-size: 11px;
+      font-family: var(--mono);
+      outline: none;
+      cursor: pointer;
+    }
+    .theme-select:hover, .theme-select:focus { border-color: var(--accent); color: var(--text-primary); }
+
+    .git-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .git-pill:hover { border-color: var(--accent); }
+    .git-pill svg.ico { color: var(--accent); }
+
+    /* WORKSPACE */
+    .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+    /* TOOL RAILS */
+    .rail {
+      width: var(--rail-w);
+      background: var(--bg-panel);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 0;
+      gap: 6px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .rail-left { border-right: 1px solid var(--border); }
+    .rail-right { border-left: 1px solid var(--border); }
+
+    .rail-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.12s;
+    }
+    .rail-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .rail-btn.active {
+      background: var(--bg-active);
+      color: var(--accent);
+      border-color: var(--border-strong);
+      box-shadow: inset 0 0 8px var(--accent-soft);
+    }
+    .rail-spacer { flex: 1; }
+
+    /* SIDE PANELS */
+    .side-panel {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex-shrink: 0;
+    }
+    .side-panel.right { border-right: none; border-left: 1px solid var(--border); }
+    .side-panel.hidden { display: none; }
+
+    .panel-header {
+      height: 36px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .panel-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+    .panel-body { flex: 1; overflow-y: auto; padding: 8px; }
+
+    .resizer-v {
+      width: 4px; cursor: col-resize; background: transparent;
+      flex-shrink: 0; margin: 0 -2px; z-index: 10; transition: background 0.15s;
+    }
+    .resizer-v:hover, .resizer-v.dragging { background: var(--accent); }
+    .resizer-v.hidden { display: none; }
+
+    .resizer-h {
+      height: 4px; cursor: row-resize; background: transparent;
+      flex-shrink: 0; margin: -2px 0; z-index: 10; transition: background 0.15s;
+    }
+    .resizer-h:hover, .resizer-h.dragging { background: var(--accent); }
+    .resizer-h.hidden { display: none; }
+
+    /* SESSIONS PANEL */
+    .search-input {
+      width: 100%;
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 8px;
+      color: var(--text-primary);
+      font-size: 12px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .search-input::placeholder { color: var(--text-muted); }
+
+    .session-group-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 8px 4px 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .session-card {
+      padding: 8px 9px 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      margin-bottom: 5px;
+      transition: all 0.12s;
+      position: relative;
+      overflow: hidden;
+    }
+    .session-card:hover { background: var(--bg-hover); }
+    .session-card.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+    .session-card.sleeping { opacity: 0.72; }
+    .session-card.sleeping:hover, .session-card.sleeping.active { opacity: 1; }
+
+    /* Thin 2px manual status strip at bottom of session block */
+    .session-strip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      opacity: 0.9;
+    }
+
+    .session-top { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
+    .agent-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .status-active { background: var(--accent-green); box-shadow: 0 0 6px rgba(74, 222, 128, 0.55); }
+    .status-sleep { border: 1.5px solid var(--text-muted); background: transparent; }
+
+    .session-name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .session-shortcut { font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
+
+    .session-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      padding-left: 14px;
+    }
+    .agent-tag {
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 10px;
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .agent-tag.agy { color: var(--accent); border-color: var(--accent-soft); }
+    .agent-tag.claude { color: var(--accent-amber); border-color: rgba(226, 184, 107, 0.3); }
+    .agent-tag.qwen { color: var(--accent-purple); border-color: rgba(183, 148, 244, 0.3); }
+
+    .session-actions {
+      display: none;
+      position: absolute;
+      right: 6px;
+      top: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 2px;
+      gap: 2px;
+      z-index: 5;
+    }
+    .session-card:hover .session-actions { display: flex; }
+    .mini-act {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      padding: 3px;
+      border-radius: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mini-act:hover { background: var(--bg-hover); color: var(--accent); }
+
+    /* FILE EXPLORER */
+    .subtabs {
+      display: flex;
+      background: var(--bg-app);
+      border-radius: 5px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .subtab {
+      flex: 1;
+      text-align: center;
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .subtab.active { background: var(--bg-elevated); color: var(--text-primary); font-weight: 500; }
+
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 12px;
+      user-select: none;
+    }
+    .tree-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .tree-item.selected { background: var(--bg-active); color: var(--accent); }
+    .tree-indent { width: 13px; flex-shrink: 0; }
+    .tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-size { font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
+    .tree-del {
+      display: none;
+      background: transparent;
+      border: none;
+      color: var(--accent-red);
+      cursor: pointer;
+      padding: 2px;
+      align-items: center;
+    }
+    .tree-item:hover .tree-del { display: inline-flex; }
+
+    .explorer-hint {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      padding: 6px 8px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+    }
+
+    /* CENTER COLUMN */
+    .center-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 260px;
+      min-height: 0;
+      background: var(--bg-app);
+    }
+
+    .center-main-row {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .terminal-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 240px;
+      min-height: 0;
+    }
+
+    /* WARP-STYLE RIGHT FILE PREVIEW PANE */
+    .file-preview-pane {
+      width: 380px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex-shrink: 0;
+    }
+    .file-preview-pane.hidden { display: none; }
+    .preview-header {
+      height: 36px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      gap: 8px;
+    }
+    .preview-filename {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .preview-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px;
+      line-height: 1.6;
+    }
+    .preview-rendered h1 { font-size: 18px; margin-bottom: 10px; color: var(--text-primary); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .preview-rendered h2 { font-size: 14px; margin: 14px 0 6px; color: var(--accent); }
+    .preview-rendered p { color: var(--text-secondary); margin-bottom: 8px; font-size: 12.5px; }
+    .preview-rendered ul { padding-left: 18px; color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px; }
+    .preview-rendered li { margin-bottom: 4px; }
+    .preview-rendered code { font-family: var(--mono); font-size: 11.5px; background: var(--bg-elevated); padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+    .preview-raw {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+      line-height: 1.55;
+    }
+
+    .term-header {
+      height: 36px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .term-path {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .term-cmd-badge { color: var(--accent); font-weight: 600; }
+
+    .ctx-meter {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .ctx-bar {
+      width: 68px;
+      height: 5px;
+      background: var(--bg-app);
+      border-radius: 3px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .ctx-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+    .ctx-fill.warn { background: var(--accent-amber); }
+
+    .sleep-banner {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-strong);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .sleep-banner.hidden { display: none; }
+    .sleep-info { color: var(--text-secondary); display: flex; align-items: center; gap: 8px; }
+    .sleep-uuid { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #061214;
+      border: none;
+      border-radius: 5px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ghost {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+    .terminal-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .terminal-output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.58;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+    }
+    .terminal-output.dimmed { opacity: 0.52; }
+
+    .t-dim { color: var(--text-muted); }
+    .t-accent { color: var(--accent); }
+    .t-user-line {
+      color: var(--accent-secondary);
+      margin: 10px 0 6px;
+      padding: 4px 8px;
+      background: var(--accent-soft);
+      border-left: 2px solid var(--accent);
+      border-radius: 0 4px 4px 0;
+    }
+    .t-thought { color: var(--text-muted); font-style: italic; font-size: 11.5px; margin: 4px 0; }
+    .t-divider { border-top: 1px solid var(--border); margin: 10px 0; }
+
+    /* PROMPT BAR */
+    .prompt-bar {
+      border-top: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      padding: 8px 14px 10px;
+      flex-shrink: 0;
+    }
+    .prompt-bar.collapsed { display: none; }
+    .attachments-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .attachments-row:empty { display: none; }
+    .att-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+    .att-chip button { background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; }
+    .att-chip button:hover { color: var(--accent-red); }
+
+    .prompt-input-row { display: flex; align-items: flex-start; gap: 8px; }
+    .prompt-chevron { font-family: var(--mono); color: var(--accent); font-weight: 700; padding-top: 3px; user-select: none; }
+    .prompt-textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      resize: none;
+      min-height: 24px;
+      max-height: 140px;
+    }
+    .prompt-textarea::placeholder { color: var(--text-muted); }
+
+    .prompt-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .prompt-tools-left, .prompt-tools-right { display: flex; align-items: center; gap: 6px; }
+    .chip-btn {
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* BOTTOM GIT DRAWER */
+    .bottom-drawer {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      min-height: 110px;
+    }
+    .bottom-drawer.hidden { display: none; }
+    .git-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .git-branches-col { width: 250px; border-right: 1px solid var(--border); padding: 8px 10px; overflow-y: auto; }
+    .git-graph-col { flex: 1; padding: 8px 12px; overflow-y: auto; font-family: var(--mono); font-size: 11.5px; }
+
+    .branch-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-bottom: 2px;
+    }
+    .branch-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .branch-item.current { background: var(--bg-active); color: var(--accent); font-weight: 600; }
+
+    .commit-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .commit-hash { color: var(--accent-amber); width: 62px; }
+    .commit-msg { flex: 1; color: var(--text-primary); }
+    .commit-ref {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 3px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .commit-time { color: var(--text-muted); font-size: 10.5px; }
+
+    /* RIGHT PANEL */
+    .config-item {
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .config-item.disabled { opacity: 0.48; }
+    .config-content { flex: 1; min-width: 0; }
+    .config-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .config-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
+    .tok-badge { font-family: var(--mono); font-size: 10px; color: var(--accent-amber); white-space: nowrap; }
+
+    .toggle-switch {
+      appearance: none;
+      width: 28px;
+      height: 16px;
+      background: var(--border-strong);
+      border-radius: 9px;
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 2px;
+      transition: background 0.15s;
+    }
+    .toggle-switch::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+      top: 2px;
+      left: 2px;
+      transition: all 0.15s;
+    }
+    .toggle-switch:checked { background: var(--accent-soft); }
+    .toggle-switch:checked::after { left: 14px; background: var(--accent); }
+
+    .summary-pill {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* STATUS BAR */
+    .statusbar {
+      height: var(--statusbar-h);
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .status-group { display: flex; align-items: center; gap: 12px; }
+    .status-accent { color: var(--accent-amber); }
+
+    /* CONTEXT MENU & COLOR PALETTE POPOVER */
+    .context-menu {
+      position: fixed;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 4px;
+      min-width: 210px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      z-index: 300;
+      display: none;
+    }
+    .context-menu.open { display: block; }
+    .ctx-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+    .ctx-item:hover { background: var(--bg-active); color: var(--accent); }
+    .ctx-item-left { display: flex; align-items: center; gap: 8px; }
+    .ctx-kbd { font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
+    .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+    .palette-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+    }
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.12s;
+    }
+    .swatch:hover { transform: scale(1.18); }
+    .swatch.active { border-color: var(--text-primary); }
+    .swatch-none {
+      background: transparent;
+      border: 1.5px dashed var(--text-muted);
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 12, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 500px;
+      max-width: 92vw;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+    }
+    .modal-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .modal-body { padding: 14px; }
+    .modal-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 4px; }
+    .field select, .field input, .field textarea {
+      width: 100%;
+      background: var(--bg-app);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 6px 9px;
+      color: var(--text-primary);
+      font-family: var(--mono);
+      font-size: 12px;
+      outline: none;
+    }
+    .field textarea { min-height: 170px; resize: vertical; }
+
+    /* TOAST & PICKER */
+    .toast {
+      position: fixed;
+      bottom: 38px;
+      right: 52px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--accent);
+      color: var(--text-primary);
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s;
+      z-index: 400;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    body.picker-mode * { cursor: crosshair !important; }
+    .picker-outline {
+      position: fixed;
+      border: 2px solid var(--accent);
+      background: var(--accent-soft);
+      pointer-events: none;
+      z-index: 999;
+      display: none;
+    }
+    .picker-label {
+      position: fixed;
+      background: var(--accent);
+      color: #051314;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+      pointer-events: none;
+      z-index: 1000;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" data-component="AppShell">
+    <!-- TOP BAR -->
+    <header class="topbar" data-component="ProjectTopBar">
+      <div class="traffic-lights">
+        <span class="tl tl-r"></span>
+        <span class="tl tl-y"></span>
+        <span class="tl tl-g"></span>
+      </div>
+
+      <div class="project-tabs" id="projectTabs"></div>
+
+      <button class="icon-btn" id="btnAddProject" title="Добавить проект (папку)">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Проект</span>
+      </button>
+
+      <div class="topbar-right">
+        <select class="theme-select" id="themeSelect" title="Цветовая схема">
+          <option value="neon-teal">Neon Teal</option>
+          <option value="cyber-violet">Cyber Violet</option>
+          <option value="emerald-matrix">Emerald Matrix</option>
+          <option value="arctic-ice">Arctic Ice</option>
+          <option value="amber-carbon">Amber Carbon</option>
+        </select>
+
+        <div class="git-pill" id="topGitPill" title="Открыть Git-панель">
+          <svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+          <span id="topBranchName">main</span>
+        </div>
+
+        <button class="icon-btn" id="btnPicker" title="Dev Element Picker (для вайбкодинга)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+          <span>Picker</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- WORKSPACE -->
+    <div class="workspace">
+      <!-- LEFT TOOL RAIL -->
+      <aside class="rail rail-left" data-component="LeftToolRail">
+        <button class="rail-btn active" id="railSessions" title="Сессии (⌘B)">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="13" y1="15" x2="17" y2="15"/></svg>
+        </button>
+        <button class="rail-btn active" id="railExplorer" title="File Explorer & Brain (⌘E)">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <div class="rail-spacer"></div>
+        <button class="rail-btn active" id="railGit" title="Git ветки (⌘G)">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+        </button>
+      </aside>
+
+      <!-- SESSIONS SIDEBAR -->
+      <section class="side-panel" id="panelSessions" style="width: 248px;" data-component="SessionsPanel">
+        <div class="panel-header">
+          <input type="text" class="search-input" id="sessionSearch" placeholder="Поиск сессий..." />
+          <button class="icon-btn" id="btnNewSession" title="Новая сессия">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div class="panel-body" id="sessionsList"></div>
+      </section>
+      <div class="resizer-v" id="resizerSessions"></div>
+
+      <!-- FILE EXPLORER -->
+      <section class="side-panel" id="panelExplorer" style="width: 230px;" data-component="FileExplorerPanel">
+        <div class="panel-header">
+          <div class="subtabs" style="width: 100%;">
+            <button class="subtab active" id="tabProjectFiles">Project</button>
+            <button class="subtab" id="tabBrainFiles">Brain / Scratch</button>
+          </div>
+        </div>
+        <div class="panel-body" id="explorerTree"></div>
+        <div class="explorer-hint" id="explorerHint">Клик: @в промпт · ⌥+клик: справа · ПКМ: меню</div>
+      </section>
+      <div class="resizer-v" id="resizerExplorer"></div>
+
+      <!-- CENTER COLUMN -->
+      <main class="center-col" data-component="TerminalWorkspace">
+        <div class="center-main-row">
+          <!-- LIVE TERMINAL PANE -->
+          <div class="terminal-pane">
+            <div class="term-header" data-component="TerminalHeader">
+              <div class="term-path">
+                <span id="termPathText">~/Documents/MyProjects/ai-app</span>
+                <span class="t-dim">·</span>
+                <span class="term-cmd-badge" id="termAgentCmd">agy</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <div class="ctx-meter" title="Заполнение контекстного окна текущей сессии">
+                  <span id="ctxText">38.4K / 1M</span>
+                  <div class="ctx-bar"><div class="ctx-fill" id="ctxFill" style="width: 14%;"></div></div>
+                </div>
+                <button class="icon-btn active" id="btnCopyOnSelect" title="Авто-копирование выделенного текста">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>AutoCopy</span>
+                </button>
+                <button class="icon-btn active" id="btnTogglePromptBar" title="Показать/скрыть Prompt Bar (^G)">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+                  <span>PromptBar</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- SLEEP BANNER -->
+            <div class="sleep-banner hidden" id="sleepBanner" data-component="SleepBanner">
+              <div class="sleep-info">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span>Сессия спит (PTY закрыт · 0 MB RAM)</span>
+                <span class="sleep-uuid" id="sleepUuidText"></span>
+              </div>
+              <button class="btn-primary" id="btnWakeSession">
+                <svg class="ico ico-xs" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Проснуться (--resume)</span>
+              </button>
+            </div>
+
+            <!-- TERMINAL OUTPUT + PROMPT BAR -->
+            <div class="terminal-wrap">
+              <div class="terminal-output" id="terminalOutput" data-component="XtermViewport"></div>
+
+              <div class="prompt-bar" id="promptBar" data-component="PromptComposer">
+                <div class="attachments-row" id="attachmentsRow"></div>
+                <div class="prompt-input-row">
+                  <span class="prompt-chevron">&gt;</span>
+                  <textarea
+                    id="promptInput"
+                    class="prompt-textarea"
+                    rows="1"
+                    placeholder="Напишите промпт (выделение/удаление мышкой, Cmd+Z, Cmd+V картинки, Enter — отправить)..."
+                  ></textarea>
+                </div>
+                <div class="prompt-toolbar">
+                  <div class="prompt-tools-left">
+                    <button class="chip-btn" id="btnAttachImg" title="Прикрепить скриншот (или Cmd+V)">
+                      <svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                      <span>Картинка</span>
+                    </button>
+                    <button class="chip-btn" id="btnCompact" title="Сжать контекстное окно (/compact)">
+                      <svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                      <span>/compact</span>
+                    </button>
+                    <button class="chip-btn" id="btnHandoff" title="Передать резюме в другого агента">
+                      <svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+                      <span>Handoff</span>
+                    </button>
+                  </div>
+                  <div class="prompt-tools-right">
+                    <span id="promptTokEst">~0 tok</span>
+                    <button class="btn-primary" id="btnSendPrompt" style="padding: 3px 10px; font-size: 11px;">Send ↵</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- WARP-STYLE RIGHT FILE PREVIEW PANE -->
+          <div class="resizer-v hidden" id="resizerPreview"></div>
+          <section class="file-preview-pane hidden" id="filePreviewPane" data-component="FilePreviewPane">
+            <div class="preview-header">
+              <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+                <svg class="ico ico-sm" style="color:var(--accent);" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span class="preview-filename" id="previewFilename">05-ui-layout-and-design.md</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <div class="subtabs" style="width:auto;">
+                  <button class="subtab active" id="btnPrevRendered">Rendered</button>
+                  <button class="subtab" id="btnPrevRaw">Raw</button>
+                </div>
+                <button class="icon-btn" id="btnClosePreview" title="Закрыть просмотр">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="preview-body" id="previewBody"></div>
+          </section>
+        </div>
+
+        <!-- RESIZER FOR BOTTOM GIT DRAWER -->
+        <div class="resizer-h" id="resizerBottom"></div>
+
+        <!-- BOTTOM GIT DRAWER -->
+        <section class="bottom-drawer" id="bottomGitDrawer" style="height: 165px;" data-component="GitBottomDrawer">
+          <div class="panel-header">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="panel-title">Git Branches & History</span>
+              <span class="t-dim" style="font-size:11px; font-family:var(--mono);" id="gitRepoLabel">ai-app</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="text" class="search-input" id="newBranchInput" placeholder="Новая ветка (feat/...)" style="width:170px; padding:3px 7px;" />
+              <button class="btn-ghost" id="btnCreateBranch">
+                <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Создать</span>
+              </button>
+              <button class="icon-btn" id="btnCloseGit">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="git-layout">
+            <div class="git-branches-col" id="gitBranchesList"></div>
+            <div class="git-graph-col" id="gitCommitsList"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- RIGHT PANEL (Rules / MCP / Skills / Settings) -->
+      <div class="resizer-v hidden" id="resizerRight"></div>
+      <section class="side-panel right hidden" id="panelRight" style="width: 280px;" data-component="AgentConfigPanel">
+        <div class="panel-header">
+          <span class="panel-title" id="rightPanelTitle">Rules & Memory</span>
+          <button class="icon-btn" id="btnCloseRight">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="panel-body" id="rightPanelBody"></div>
+      </section>
+
+      <!-- RIGHT TOOL RAIL -->
+      <aside class="rail rail-right" data-component="RightToolRail">
+        <button class="rail-btn" id="railRules" title="Память и Rules (по пунктам)">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        </button>
+        <button class="rail-btn" id="railMcp" title="MCP-серверы">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+        </button>
+        <button class="rail-btn" id="railSkills" title="Skills и плагины">
+          <svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </button>
+        <div class="rail-spacer"></div>
+        <button class="rail-btn" id="railSettings" title="Настройки сессии и авто-сон">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </aside>
+    </div>
+
+    <!-- STATUS BAR -->
+    <footer class="statusbar" data-component="StatusBar">
+      <div class="status-group">
+        <span class="status-accent" id="sbAgent">agy · auto · Gemini 4 Neon · medium</span>
+        <span>Auto-sleep: 20m</span>
+        <span>Auto-cleanup: OFF</span>
+      </div>
+      <div class="status-group">
+        <span id="sbRam">Active RAM: 60 MB</span>
+        <span id="sbDisk">Sessions Disk: 34 MB</span>
+        <span id="sbSysTokens" style="color:var(--accent);">System Prompt: ~4.6K tok</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- CONTEXT MENU (Files & Sessions) -->
+  <div class="context-menu" id="contextMenu"></div>
+
+  <!-- MODAL -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="modalTitle">Modal</span>
+        <button class="icon-btn" id="modalClose">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="picker-outline" id="pickerOutline"></div>
+  <div class="picker-label" id="pickerLabel"></div>
+
+  <script>
+    // ============== SVG ICON LIBRARY ==============
+    const ICO = {
+      folder: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+      file: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+      chevRight: `<svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>`,
+      chevDown: `<svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`,
+      moon: `<svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+      play: `<svg class="ico ico-xs" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>`,
+      pin: `<svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
+      palette: `<svg class="ico ico-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="9.5" cy="9.5" r="1"/><circle cx="14.5" cy="9.5" r="1"/><circle cx="9.5" cy="14.5" r="1"/></svg>`,
+      trash: `<svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`,
+      eye: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+      at: `<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>`,
+      copy: `<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+      edit: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+      img: `<svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
+      x: `<svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+    };
+
+    const SESSION_COLORS = [
+      { id: null, label: 'Без подсветки', hex: null },
+      { id: 'green', label: 'В работе', hex: '#4ade80' },
+      { id: 'red', label: 'В блоке', hex: '#f87171' },
+      { id: 'amber', label: 'Ждёт ответа', hex: '#f59e0b' },
+      { id: 'cyan', label: 'Исследование', hex: '#38bdf8' },
+      { id: 'purple', label: 'Ревью / Идея', hex: '#a78bfa' }
+    ];
+
+    // ============== STATE ==============
+    const state = {
+      activeProjectId: 'ai-app',
+      activeSessionId: 's1',
+      explorerTab: 'project',
+      rightTab: null,
+      copyOnSelect: true,
+      promptBarOpen: true,
+      gitOpen: true,
+      pickerActive: false,
+      attachments: [],
+      previewFile: null, // { name, content }
+      previewMode: 'rendered', // 'rendered' | 'raw'
+
+      projects: [
+        {
+          id: 'ai-app',
+          name: 'ai-app',
+          path: '~/Documents/MyProjects/ai-app',
+          currentBranch: 'main',
+          branches: ['main', 'feat/pty-engine', 'feat/session-hibernation', 'ui/warp-prototype'],
+          commits: [
+            { hash: 'a94f21c', msg: 'docs: add UI layout and Warp+PyCharm wireframe', ref: 'main', time: '5m ago' },
+            { hash: '8c12e0b', msg: 'docs: document context window & session storage', ref: '', time: '22m ago' },
+            { hash: '4f88d10', msg: 'docs: lock in Tauri v2 + WebGL xterm.js stack', ref: 'feat/pty-engine', time: '1h ago' },
+            { hash: '1b09a33', msg: 'init: project vision and architecture notes', ref: '', time: '2h ago' }
+          ],
+          files: [
+            { name: 'docs', type: 'dir', open: true, children: [
+              { name: '01-vision-and-stack.md', type: 'file', size: '5.2 KB', content: '# Идея проекта и выбор стека\n\n## Выбранный стек\n- `Tauri v2` (тонкое Rust-ядро)\n- `TypeScript + HTML/CSS` + `WebGL xterm.js`\n\n## Главная цель\nЛёгкая Warp-подобная оболочка для `agy`, `claude`, `qwen` с удобным управлением проектами и гибернацией сессий.' },
+              { name: '03-projects-and-sessions.md', type: 'file', size: '4.4 KB', content: '# Проекты и сессии\n\n## Гибернация\n- Ручное усыпление + авто-сон по таймеру (20 мин)\n- Восстановление через `agy --resume <uuid>`\n\n## Хранилище сессии\n- Автоочистка выключена (`OFF`)\n- Полное ручное управление файлами в `brain/<uuid>/`' },
+              { name: '05-ui-layout-and-design.md', type: 'file', size: '3.4 KB', content: '# Дизайн и компоновка интерфейса (Layout & UX)\n\n## Визуальный стиль\n- Неоновая тёмная палитра с переключением цветовых схем\n- Минималистичные монохромные SVG-иконки, наследующие цвет темы\n- Тонкая 2px цветная полоска снизу карточки сессии для ручной цветовой маркировки\n\n## Работа с файлами\n- Обычный клик в `Project`: вставка `@файла` в Prompt Bar\n- `Option + клик`: открыть файл справа (как в Warp, `Rendered` / `Raw`)\n- ПКМ или двойной клик: контекстное меню действий' }
+            ]},
+            { name: 'src-tauri', type: 'dir', open: false, children: [
+              { name: 'main.rs', type: 'file', size: '1.2 KB', content: '// Tauri v2 entry point\nfn main() {\n    tauri::Builder::default()\n        .run(tauri::generate_context!())\n        .expect("error running app");\n}' },
+              { name: 'pty_manager.rs', type: 'file', size: '4.8 KB', content: '// PTY Manager using portable-pty\npub struct PtySession {\n    pub uuid: String,\n    pub status: SessionStatus,\n}' }
+            ]},
+            { name: 'README.md', type: 'file', size: '1.1 KB', content: '# AgyWarp\n\nМинималистичная среда для AI CLI-агентов.' }
+          ],
+          sessions: [
+            {
+              id: 's1',
+              name: 'Design & Architecture',
+              agent: 'agy',
+              model: 'Gemini 4 Neon',
+              effort: 'medium',
+              mode: 'auto',
+              uuid: 'ce1867ba-a43d-4cfd-bb76-932ba582f0a2',
+              status: 'active',
+              tagColor: 'green',
+              pinned: true,
+              ramMb: 48,
+              diskMb: 14,
+              ctxUsedK: 38.4,
+              ctxMaxK: 1000,
+              brainFiles: [
+                { name: 'scratch/parse_sessions.py', size: '2.4 KB', content: '# Временный скрипт агента для проверки формата сессий\nimport json, pathlib\nprint("Sessions ready")' },
+                { name: 'logs/transcript.jsonl', size: '842 KB', content: '{"role":"user","text":"Я могу вокруг agy cli сделать ui обертку?"}\n{"role":"assistant","text":"Да, полностью реально..."}' },
+                { name: '.user_uploaded/screenshot_warp.png', size: '310 KB', content: '[Binary PNG Image: 2880x1640]' }
+              ],
+              log: [
+                { type: 'sys', text: '~/Documents/MyProjects/ai-app\nagy --conversation ce1867ba-a43d-4cfd-bb76-932ba582f0a2' },
+                { type: 'user', text: 'Обнови прототип: минималистичные SVG-иконки, темы, тонкая цветная полоска на сессиях и просмотр файлов справа как в Warp' },
+                { type: 'agent', text: 'Готово! Что нового в прототипе v2:\n  1. Все иконки заменены на тонкие монохромные SVG — меняют цвет вместе с темой\n  2. Переключатель 5 неоновых тем вверху справа (Neon Teal, Cyber Violet, Emerald, Arctic, Amber)\n  3. Тонкая 2px цветная полоска снизу карточки сессии — нажми на иконку палитры при наведении (или ПКМ на сессию), чтобы пометить цветом\n  4. В File Explorer (Project):\n     • Клик → вставляет @файл в Prompt Bar\n     • Option (Alt) + клик → открывает просмотр файла справа (Rendered / Raw, как в Warp)\n     • ПКМ или двойной клик → контекстное меню действий' }
+              ]
+            },
+            {
+              id: 's2',
+              name: 'PTY & Resume Research',
+              agent: 'claude',
+              model: 'Claude Sonnet 4',
+              effort: 'high',
+              mode: 'plan',
+              uuid: '91f0a2c4-7b11-4e92-a8c1-0029fa81d3b4',
+              status: 'sleeping',
+              tagColor: 'red',
+              pinned: false,
+              ramMb: 0,
+              diskMb: 18,
+              ctxUsedK: 112.0,
+              ctxMaxK: 200,
+              brainFiles: [
+                { name: 'logs/session.jsonl', size: '1.8 MB', content: '{"type":"usage","input_tokens":112000}' },
+                { name: 'scratch/portable_pty_test.rs', size: '3.1 KB', content: '// Rust portable-pty prototype\nfn spawn_shell() {}' }
+              ],
+              log: [
+                { type: 'sys', text: '[Снимок последнего экрана перед усыплением · 18 мин назад]\nclaude --resume 91f0a2c4-7b11-4e92-a8c1-0029fa81d3b4' },
+                { type: 'user', text: 'Проверь, как portable-pty ведёт себя при ресайзе окна на macOS' },
+                { type: 'agent', text: 'Проверил: SIGWINCH доставляется корректно в agy и claude TUI. Рекомендуется debounce 40ms.' }
+              ]
+            },
+            {
+              id: 's3',
+              name: 'Local Shell (zsh)',
+              agent: 'zsh',
+              model: '—',
+              effort: '—',
+              mode: 'shell',
+              uuid: 'local-shell-01',
+              status: 'active',
+              tagColor: null,
+              pinned: false,
+              ramMb: 12,
+              diskMb: 2,
+              ctxUsedK: 0,
+              ctxMaxK: 0,
+              brainFiles: [],
+              log: [
+                { type: 'sys', text: 'user@macbook ai-app % ls -la docs/\n01-vision-and-stack.md\n05-ui-layout-and-design.md\nprototype/index.html\nuser@macbook ai-app % ' }
+              ]
+            }
+          ]
+        },
+        {
+          id: 'backend-api',
+          name: 'backend-api',
+          path: '~/Documents/MyProjects/backend-api',
+          currentBranch: 'fix/jwt-refresh',
+          branches: ['main', 'fix/jwt-refresh', 'feat/rate-limiter'],
+          commits: [
+            { hash: '7e31c90', msg: 'fix: rotate refresh token atomically', ref: 'fix/jwt-refresh', time: '3h ago' },
+            { hash: '2d04b11', msg: 'chore: upgrade fastapi to 0.115', ref: 'main', time: '1d ago' }
+          ],
+          files: [
+            { name: 'app', type: 'dir', open: true, children: [
+              { name: 'auth.py', type: 'file', size: '6.4 KB', content: '# app/auth.py\ndef rotate_refresh_token(db, token):\n    # SELECT FOR UPDATE\n    pass' },
+              { name: 'main.py', type: 'file', size: '2.1 KB', content: 'from fastapi import FastAPI\napp = FastAPI()' }
+            ]},
+            { name: 'pyproject.toml', type: 'file', size: '0.9 KB', content: '[project]\nname = "backend-api"\nversion = "0.2.0"' }
+          ],
+          sessions: [
+            {
+              id: 'b1',
+              name: 'JWT Auth Debug',
+              agent: 'qwen',
+              model: 'Qwen3-Coder',
+              effort: 'medium',
+              mode: 'auto',
+              uuid: '55a8c120-1122-4f90-8812-ab0912cc7711',
+              status: 'sleeping',
+              tagColor: 'amber',
+              pinned: true,
+              ramMb: 0,
+              diskMb: 9,
+              ctxUsedK: 24.5,
+              ctxMaxK: 128,
+              brainFiles: [
+                { name: 'scratch/test_jwt.py', size: '1.1 KB', content: 'import jwt\nprint("ok")' }
+              ],
+              log: [
+                { type: 'sys', text: '[Снимок последнего экрана · 3 часа назад]\nqwen --resume 55a8c120-...' },
+                { type: 'user', text: 'Найди гонку при обновлении refresh-токена' },
+                { type: 'agent', text: 'Найдена гонка в app/auth.py:84 — предлагаю SELECT FOR UPDATE.' }
+              ]
+            }
+          ]
+        }
+      ],
+
+      rules: [
+        { id: 'r1', title: 'Отвечать на русском, кратко и по делу', desc: 'Глобальное правило стиля общения', tokens: 120, enabled: true },
+        { id: 'r2', title: 'Не коммитить без явного подтверждения', desc: 'Безопасность Git-операций', tokens: 95, enabled: true },
+        { id: 'r3', title: 'Использовать TypeScript strict mode', desc: 'Правило проекта ai-app', tokens: 160, enabled: true },
+        { id: 'r4', title: 'Писать подробные JSDoc к каждой функции', desc: 'Отключено для экономии контекста', tokens: 240, enabled: false }
+      ],
+      mcps: [
+        { id: 'm1', name: 'context7', desc: 'Документация библиотек (2 tools)', tokens: 850, enabled: true },
+        { id: 'm2', name: 'github', desc: 'PR, Issues, Reviews (14 tools)', tokens: 2600, enabled: true },
+        { id: 'm3', name: 'postgres', desc: 'Read-only SQL запросы (6 tools)', tokens: 1100, enabled: false },
+        { id: 'm4', name: 'playwright-mcp', desc: 'Автопроверка UI и скриншоты (11 tools)', tokens: 2100, enabled: false }
+      ],
+      skills: [
+        { id: 'sk1', name: 'brainstorming', desc: 'Проектирование перед кодом', tokens: 320, enabled: true },
+        { id: 'sk2', name: 'systematic-debugging', desc: 'Пошаговый поиск багов', tokens: 290, enabled: true },
+        { id: 'sk3', name: 'ast-index', desc: 'Быстрый AST-поиск по коду', tokens: 410, enabled: true },
+        { id: 'sk4', name: 'code-review', desc: 'Ревью PR и диффов', tokens: 260, enabled: false }
+      ]
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const getProject = () => state.projects.find(p => p.id === state.activeProjectId);
+    const getSession = () => {
+      const p = getProject();
+      return p.sessions.find(s => s.id === state.activeSessionId) || p.sessions[0];
+    };
+    const getTagHex = (id) => SESSION_COLORS.find(c => c.id === id)?.hex || null;
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // Simple markdown renderer for the Warp-like right preview
+    function renderMarkdownSimple(md) {
+      const lines = escapeHtml(md).split('\n');
+      let html = '', inUl = false;
+      for (const line of lines) {
+        if (line.startsWith('# ')) {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          html += `<h1>${line.slice(2)}</h1>`;
+        } else if (line.startsWith('## ')) {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          html += `<h2>${line.slice(3)}</h2>`;
+        } else if (line.startsWith('- ')) {
+          if (!inUl) { html += '<ul>'; inUl = true; }
+          html += `<li>${line.slice(2).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`;
+        } else if (line.trim() === '') {
+          if (inUl) { html += '</ul>'; inUl = false; }
+        } else {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          html += `<p>${line.replace(/`([^`]+)`/g, '<code>$1</code>')}</p>`;
+        }
+      }
+      if (inUl) html += '</ul>';
+      return html;
+    }
+
+    // ============== CONTEXT MENU ==============
+    function openContextMenu(x, y, html) {
+      const menu = $('contextMenu');
+      menu.innerHTML = html;
+      menu.classList.add('open');
+      const rect = menu.getBoundingClientRect();
+      menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
+      menu.style.top = Math.min(y, window.innerHeight - rect.height - 8) + 'px';
+    }
+    function closeContextMenu() { $('contextMenu').classList.remove('open'); }
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#contextMenu') && !e.target.closest('[data-act="color"]')) closeContextMenu();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeContextMenu(); closeModal(); } });
+
+    function openSessionColorMenu(x, y, session) {
+      const swatches = SESSION_COLORS.map(c => `
+        <div class="swatch ${c.id === null ? 'swatch-none' : ''} ${session.tagColor === c.id ? 'active' : ''}"
+             data-color="${c.id ?? ''}"
+             title="${c.label}"
+             style="${c.hex ? `background:${c.hex}; box-shadow: 0 0 6px ${c.hex}55;` : ''}"></div>
+      `).join('');
+
+      openContextMenu(x, y, `
+        <div style="padding: 4px 8px; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Цвет полоски сессии</div>
+        <div class="palette-row">${swatches}</div>
+        <div class="ctx-sep"></div>
+        <div class="ctx-item" id="ctxToggleSleep">
+          <span class="ctx-item-left">${session.status === 'active' ? ICO.moon : ICO.play} ${session.status === 'active' ? 'Усыпить (0 MB RAM)' : 'Проснуться (--resume)'}</span>
+        </div>
+        <div class="ctx-item" id="ctxTogglePin">
+          <span class="ctx-item-left">${ICO.pin} ${session.pinned ? 'Открепить' : 'Закрепить'}</span>
+        </div>
+      `);
+
+      $('contextMenu').querySelectorAll('.swatch').forEach(el => {
+        el.onclick = () => {
+          session.tagColor = el.dataset.color || null;
+          closeContextMenu();
+          renderSessions();
+        };
+      });
+      $('ctxToggleSleep').onclick = () => { closeContextMenu(); toggleSleep(session); };
+      $('ctxTogglePin').onclick = () => {
+        session.pinned = !session.pinned;
+        closeContextMenu();
+        renderSessions();
+      };
+    }
+
+    function openFileContextMenu(x, y, file, isBrain = false) {
+      openContextMenu(x, y, `
+        <div class="ctx-item" id="ctxOpenRight">
+          <span class="ctx-item-left">${ICO.eye} Открыть справа</span>
+          <span class="ctx-kbd">⌥+Click</span>
+        </div>
+        <div class="ctx-item" id="ctxInsertPrompt">
+          <span class="ctx-item-left">${ICO.at} Вставить в Prompt Bar</span>
+          <span class="ctx-kbd">Click</span>
+        </div>
+        <div class="ctx-item" id="ctxOpenModal">
+          <span class="ctx-item-left">${ICO.edit} Редактировать в окне</span>
+        </div>
+        <div class="ctx-sep"></div>
+        <div class="ctx-item" id="ctxCopyPath">
+          <span class="ctx-item-left">${ICO.copy} Скопировать путь</span>
+        </div>
+      `);
+
+      $('ctxOpenRight').onclick = () => { closeContextMenu(); openPreviewPane(file); };
+      $('ctxInsertPrompt').onclick = () => {
+        closeContextMenu();
+        insertFileToPrompt(file.name);
+      };
+      $('ctxOpenModal').onclick = () => {
+        closeContextMenu();
+        openFileModal(file);
+      };
+      $('ctxCopyPath').onclick = () => {
+        closeContextMenu();
+        const full = `${getProject().path}/${file.name}`;
+        navigator.clipboard?.writeText(full).catch(() => {});
+        showToast(`Путь скопирован: ${full}`);
+      };
+    }
+
+    function insertFileToPrompt(name) {
+      const input = $('promptInput');
+      input.value += (input.value ? ' ' : '') + '@' + name + ' ';
+      input.focus();
+      updateTokenEstimate();
+      showToast(`Добавлено в Prompt Bar: @${name}`);
+    }
+
+    function openPreviewPane(file) {
+      state.previewFile = file;
+      state.previewMode = file.name.endsWith('.md') ? 'rendered' : 'raw';
+      renderPreviewPane();
+    }
+
+    function renderPreviewPane() {
+      const pane = $('filePreviewPane');
+      const resizer = $('resizerPreview');
+      if (!state.previewFile) {
+        pane.classList.add('hidden');
+        resizer.classList.add('hidden');
+        return;
+      }
+      pane.classList.remove('hidden');
+      resizer.classList.remove('hidden');
+      $('previewFilename').textContent = state.previewFile.name;
+      $('btnPrevRendered').classList.toggle('active', state.previewMode === 'rendered');
+      $('btnPrevRaw').classList.toggle('active', state.previewMode === 'raw');
+
+      const body = $('previewBody');
+      const content = state.previewFile.content || `// ${state.previewFile.name}`;
+      if (state.previewMode === 'rendered' && state.previewFile.name.endsWith('.md')) {
+        body.innerHTML = `<div class="preview-rendered">${renderMarkdownSimple(content)}</div>`;
+      } else {
+        body.innerHTML = `<div class="preview-raw">${escapeHtml(content)}</div>`;
+      }
+    }
+
+    // ============== RENDERERS ==============
+    function renderAll() {
+      renderProjectTabs();
+      renderSessions();
+      renderExplorer();
+      renderTerminal();
+      renderPreviewPane();
+      renderGit();
+      renderRightPanel();
+      renderStatusBar();
+    }
+
+    function renderProjectTabs() {
+      const wrap = $('projectTabs');
+      wrap.innerHTML = '';
+      state.projects.forEach(p => {
+        const activeCount = p.sessions.filter(s => s.status === 'active').length;
+        const sleepCount = p.sessions.filter(s => s.status === 'sleeping').length;
+        const btn = document.createElement('button');
+        btn.className = 'project-tab' + (p.id === state.activeProjectId ? ' active' : '');
+        btn.innerHTML = `
+          ${ICO.folder}
+          <span>${escapeHtml(p.name)}</span>
+          <span class="project-badge" title="Активные / Спящие">${activeCount} act · ${sleepCount} slp</span>
+        `;
+        btn.onclick = () => {
+          state.activeProjectId = p.id;
+          state.activeSessionId = p.sessions[0]?.id || null;
+          state.previewFile = null;
+          renderAll();
+        };
+        wrap.appendChild(btn);
+      });
+      $('topBranchName').textContent = getProject().currentBranch;
+    }
+
+    function renderSessions() {
+      const p = getProject();
+      const q = $('sessionSearch').value.trim().toLowerCase();
+      const list = $('sessionsList');
+      list.innerHTML = '';
+
+      const filtered = p.sessions.filter(s =>
+        s.name.toLowerCase().includes(q) || s.agent.toLowerCase().includes(q)
+      );
+
+      const renderGroup = (title, items) => {
+        if (!items.length) return;
+        const lbl = document.createElement('div');
+        lbl.className = 'session-group-label';
+        lbl.innerHTML = `<span>${title}</span><span>${items.length}</span>`;
+        list.appendChild(lbl);
+
+        items.forEach((s, idx) => {
+          const stripHex = getTagHex(s.tagColor);
+          const card = document.createElement('div');
+          card.className = 'session-card' +
+            (s.id === state.activeSessionId ? ' active' : '') +
+            (s.status === 'sleeping' ? ' sleeping' : '');
+          card.innerHTML = `
+            <div class="session-top">
+              <span class="agent-dot ${s.status === 'active' ? 'status-active' : 'status-sleep'}"></span>
+              <span class="session-name">${s.pinned ? ICO.pin : ''}<span>${escapeHtml(s.name)}</span></span>
+              <span class="session-shortcut">⌘${idx + 1}</span>
+            </div>
+            <div class="session-meta">
+              <span class="agent-tag ${s.agent}">${s.agent}</span>
+              <span>${s.status === 'active' ? s.ramMb + ' MB' : 'sleep · 0 MB'} · ${s.diskMb}MB</span>
+            </div>
+            <div class="session-actions">
+              <button class="mini-act" data-act="color" title="Цвет полоски">${ICO.palette}</button>
+              <button class="mini-act" data-act="toggleSleep" title="${s.status === 'active' ? 'Усыпить' : 'Проснуться'}">${s.status === 'active' ? ICO.moon : ICO.play}</button>
+              <button class="mini-act" data-act="pin" title="Закрепить">${ICO.pin}</button>
+            </div>
+            ${stripHex ? `<div class="session-strip" style="background:${stripHex}; box-shadow: 0 0 8px ${stripHex}66;"></div>` : ''}
+          `;
+
+          card.oncontextmenu = (e) => {
+            e.preventDefault();
+            openSessionColorMenu(e.clientX, e.clientY, s);
+          };
+
+          card.onclick = (e) => {
+            const btn = e.target.closest('.mini-act');
+            const act = btn?.dataset?.act;
+            if (act === 'color') {
+              e.stopPropagation();
+              const r = btn.getBoundingClientRect();
+              openSessionColorMenu(r.left, r.bottom + 4, s);
+              return;
+            }
+            if (act === 'toggleSleep') { e.stopPropagation(); toggleSleep(s); return; }
+            if (act === 'pin') {
+              e.stopPropagation();
+              s.pinned = !s.pinned;
+              renderSessions();
+              return;
+            }
+            state.activeSessionId = s.id;
+            renderAll();
+          };
+          list.appendChild(card);
+        });
+      };
+
+      renderGroup('Активные', filtered.filter(s => s.status === 'active'));
+      renderGroup('Спящие (0 MB RAM)', filtered.filter(s => s.status === 'sleeping'));
+    }
+
+    function toggleSleep(session) {
+      if (session.status === 'active') {
+        session.status = 'sleeping';
+        session._prevRam = session.ramMb || 44;
+        session.ramMb = 0;
+        showToast(`"${session.name}" усыплена (освобождено ${session._prevRam} MB RAM)`);
+      } else {
+        session.status = 'active';
+        session.ramMb = session._prevRam || 46;
+        session.log.push({ type: 'sys', text: `▶ Пробуждение: ${session.agent} --resume ${session.uuid}` });
+        showToast(`"${session.name}" восстановлена с контекстом`);
+      }
+      renderAll();
+    }
+
+    function renderExplorer() {
+      $('tabProjectFiles').classList.toggle('active', state.explorerTab === 'project');
+      $('tabBrainFiles').classList.toggle('active', state.explorerTab === 'brain');
+      $('explorerHint').textContent = state.explorerTab === 'project'
+        ? 'Клик: @в промпт · ⌥+клик: справа · ПКМ/2×: меню'
+        : 'Клик: редактор в окне · ⌥+клик: справа · ✕ удалить';
+
+      const tree = $('explorerTree');
+      tree.innerHTML = '';
+
+      if (state.explorerTab === 'project') {
+        const p = getProject();
+        const renderNodes = (nodes, depth) => {
+          nodes.forEach(n => {
+            const row = document.createElement('div');
+            row.className = 'tree-item' + (state.previewFile?.name === n.name ? ' selected' : '');
+            row.innerHTML = `
+              ${'<span class="tree-indent"></span>'.repeat(depth)}
+              ${n.type === 'dir' ? (n.open ? ICO.chevDown : ICO.chevRight) : ''}
+              ${n.type === 'dir' ? ICO.folder : ICO.file}
+              <span class="tree-name">${escapeHtml(n.name)}</span>
+              ${n.size ? `<span class="tree-size">${n.size}</span>` : ''}
+            `;
+            row.onclick = (e) => {
+              if (n.type === 'dir') {
+                n.open = !n.open;
+                renderExplorer();
+              } else if (e.altKey) {
+                openPreviewPane(n);
+              } else {
+                insertFileToPrompt(n.name);
+              }
+            };
+            if (n.type === 'file') {
+              row.oncontextmenu = (e) => {
+                e.preventDefault();
+                openFileContextMenu(e.clientX, e.clientY, n, false);
+              };
+              row.ondblclick = (e) => {
+                e.preventDefault();
+                const r = row.getBoundingClientRect();
+                openFileContextMenu(r.right - 20, r.bottom, n, false);
+              };
+            }
+            tree.appendChild(row);
+            if (n.type === 'dir' && n.open && n.children) renderNodes(n.children, depth + 1);
+          });
+        };
+        renderNodes(p.files, 0);
+      } else {
+        const s = getSession();
+        const header = document.createElement('div');
+        header.className = 'summary-pill';
+        header.innerHTML = `<span>brain/${s.uuid.slice(0, 8)}…</span><span>${s.diskMb} MB</span>`;
+        tree.appendChild(header);
+
+        if (!s.brainFiles.length) {
+          tree.innerHTML += `<div class="t-dim" style="padding:10px; font-size:11.5px;">Нет файлов хранилища для этой сессии</div>`;
+          return;
+        }
+
+        s.brainFiles.forEach((f, idx) => {
+          const row = document.createElement('div');
+          row.className = 'tree-item';
+          row.innerHTML = `
+            ${ICO.file}
+            <span class="tree-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+            <span class="tree-size">${f.size}</span>
+            <button class="tree-del" title="Удалить файл с диска">${ICO.trash}</button>
+          `;
+          row.onclick = (e) => {
+            if (e.target.closest('.tree-del')) {
+              e.stopPropagation();
+              s.brainFiles.splice(idx, 1);
+              s.diskMb = Math.max(1, s.diskMb - 1);
+              renderAll();
+              showToast(`Удалён ${f.name} (контекстное окно LLM не изменилось)`);
+              return;
+            }
+            if (e.altKey) {
+              openPreviewPane(f);
+            } else {
+              openFileModal(f);
+            }
+          };
+          row.oncontextmenu = (e) => {
+            e.preventDefault();
+            openFileContextMenu(e.clientX, e.clientY, f, true);
+          };
+          tree.appendChild(row);
+        });
+      }
+    }
+
+    function renderTerminal() {
+      const p = getProject();
+      const s = getSession();
+      $('termPathText').textContent = p.path;
+      $('termAgentCmd').textContent = s.agent;
+
+      if (s.ctxMaxK > 0) {
+        const pct = Math.min(100, Math.round((s.ctxUsedK / s.ctxMaxK) * 100));
+        $('ctxText').textContent = `${s.ctxUsedK.toFixed(1)}K / ${s.ctxMaxK >= 1000 ? '1M' : s.ctxMaxK + 'K'} (${pct}%)`;
+        $('ctxFill').style.width = Math.max(4, pct) + '%';
+        $('ctxFill').classList.toggle('warn', pct >= 60);
+      } else {
+        $('ctxText').textContent = 'Shell';
+        $('ctxFill').style.width = '0%';
+      }
+
+      const isSleeping = s.status === 'sleeping';
+      $('sleepBanner').classList.toggle('hidden', !isSleeping);
+      $('sleepUuidText').textContent = `UUID: ${s.uuid.slice(0, 14)}…`;
+
+      const out = $('terminalOutput');
+      out.classList.toggle('dimmed', isSleeping);
+      out.innerHTML = s.log.map(entry => {
+        if (entry.type === 'sys') return `<div class="t-dim">${escapeHtml(entry.text)}</div><div class="t-divider"></div>`;
+        if (entry.type === 'user') return `<div class="t-user-line">&gt; ${escapeHtml(entry.text)}</div>`;
+        if (entry.type === 'thought') return `<div class="t-thought">${escapeHtml(entry.text)}</div>`;
+        return `<div style="margin-bottom:8px;">${escapeHtml(entry.text)}</div>`;
+      }).join('');
+      out.scrollTop = out.scrollHeight;
+      renderAttachments();
+    }
+
+    function renderAttachments() {
+      const row = $('attachmentsRow');
+      row.innerHTML = '';
+      state.attachments.forEach((a, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'att-chip';
+        chip.innerHTML = `${ICO.img} <span>${escapeHtml(a)}</span> <button title="Удалить">${ICO.x}</button>`;
+        chip.querySelector('button').onclick = () => {
+          state.attachments.splice(idx, 1);
+          renderAttachments();
+          updateTokenEstimate();
+        };
+        row.appendChild(chip);
+      });
+    }
+
+    function renderGit() {
+      const p = getProject();
+      $('gitRepoLabel').textContent = `${p.name} (${p.currentBranch})`;
+
+      const bList = $('gitBranchesList');
+      bList.innerHTML = '';
+      p.branches.forEach(br => {
+        const div = document.createElement('div');
+        div.className = 'branch-item' + (br === p.currentBranch ? ' current' : '');
+        div.innerHTML = `<span>${br === p.currentBranch ? '● ' : '○ '}${escapeHtml(br)}</span><span>${br === p.currentBranch ? 'HEAD' : 'checkout'}</span>`;
+        div.onclick = () => {
+          if (br !== p.currentBranch) {
+            p.currentBranch = br;
+            renderAll();
+            showToast(`Переключено на ветку ${br}`);
+          }
+        };
+        bList.appendChild(div);
+      });
+
+      const cList = $('gitCommitsList');
+      cList.innerHTML = p.commits.map(c => `
+        <div class="commit-row">
+          <span class="t-accent">●</span>
+          <span class="commit-hash">${c.hash}</span>
+          ${c.ref ? `<span class="commit-ref">${escapeHtml(c.ref)}</span>` : ''}
+          <span class="commit-msg">${escapeHtml(c.msg)}</span>
+          <span class="commit-time">${c.time}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderRightPanel() {
+      const panel = $('panelRight');
+      const resizer = $('resizerRight');
+      const tabs = { rules: 'railRules', mcp: 'railMcp', skills: 'railSkills', settings: 'railSettings' };
+      Object.entries(tabs).forEach(([k, id]) => $(id).classList.toggle('active', state.rightTab === k));
+
+      if (!state.rightTab) {
+        panel.classList.add('hidden');
+        resizer.classList.add('hidden');
+        return;
+      }
+      panel.classList.remove('hidden');
+      resizer.classList.remove('hidden');
+
+      const body = $('rightPanelBody');
+      body.innerHTML = '';
+
+      if (state.rightTab === 'rules') {
+        $('rightPanelTitle').textContent = 'Rules & Память';
+        const total = state.rules.filter(r => r.enabled).reduce((a, b) => a + b.tokens, 0);
+        body.innerHTML = `
+          <div class="summary-pill"><span>Активных: ${state.rules.filter(r=>r.enabled).length}</span><span style="color:var(--accent-amber);">+${total} tok</span></div>
+          <div style="display:flex; gap:5px; margin-bottom:8px;">
+            <input type="text" class="search-input" id="newRuleInput" placeholder="Новое правило..." />
+            <button class="btn-ghost" id="btnAddRule">+</button>
+          </div>
+        `;
+        state.rules.forEach(r => {
+          const item = document.createElement('div');
+          item.className = 'config-item' + (r.enabled ? '' : ' disabled');
+          item.innerHTML = `
+            <input type="checkbox" class="toggle-switch" ${r.enabled ? 'checked' : ''} />
+            <div class="config-content">
+              <div class="config-title"><span>${escapeHtml(r.title)}</span><span class="tok-badge">+${r.tokens}t</span></div>
+              <div class="config-desc">${escapeHtml(r.desc)}</div>
+            </div>
+          `;
+          item.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; renderRightPanel(); renderStatusBar(); };
+          body.appendChild(item);
+        });
+        $('btnAddRule').onclick = () => {
+          const val = $('newRuleInput').value.trim();
+          if (!val) return;
+          state.rules.unshift({ id: 'r' + Date.now(), title: val, desc: 'Пользовательское правило', tokens: 80, enabled: true });
+          renderRightPanel(); renderStatusBar();
+        };
+      } else if (state.rightTab === 'mcp') {
+        $('rightPanelTitle').textContent = 'MCP-серверы';
+        const total = state.mcps.filter(m => m.enabled).reduce((a, b) => a + b.tokens, 0);
+        body.innerHTML = `<div class="summary-pill"><span>Включено: ${state.mcps.filter(m=>m.enabled).length}</span><span style="color:var(--accent-amber);">+${total} tok</span></div>`;
+        state.mcps.forEach(m => {
+          const item = document.createElement('div');
+          item.className = 'config-item' + (m.enabled ? '' : ' disabled');
+          item.innerHTML = `
+            <input type="checkbox" class="toggle-switch" ${m.enabled ? 'checked' : ''} />
+            <div class="config-content">
+              <div class="config-title"><span>${escapeHtml(m.name)}</span><span class="tok-badge">+${m.tokens}t</span></div>
+              <div class="config-desc">${escapeHtml(m.desc)}</div>
+            </div>
+          `;
+          item.querySelector('input').onchange = (e) => { m.enabled = e.target.checked; renderRightPanel(); renderStatusBar(); };
+          body.appendChild(item);
+        });
+      } else if (state.rightTab === 'skills') {
+        $('rightPanelTitle').textContent = 'Skills & Плагины';
+        state.skills.forEach(sk => {
+          const item = document.createElement('div');
+          item.className = 'config-item' + (sk.enabled ? '' : ' disabled');
+          item.innerHTML = `
+            <input type="checkbox" class="toggle-switch" ${sk.enabled ? 'checked' : ''} />
+            <div class="config-content">
+              <div class="config-title"><span>${escapeHtml(sk.name)}</span><span class="tok-badge">+${sk.tokens}t</span></div>
+              <div class="config-desc">${escapeHtml(sk.desc)}</div>
+            </div>
+          `;
+          item.querySelector('input').onchange = (e) => { sk.enabled = e.target.checked; renderRightPanel(); renderStatusBar(); };
+          body.appendChild(item);
+        });
+      } else if (state.rightTab === 'settings') {
+        const s = getSession();
+        $('rightPanelTitle').textContent = 'Настройки сессии';
+        body.innerHTML = `
+          <div class="field"><label>Модель (--model)</label><select id="setModel"><option ${s.model==='Gemini 4 Neon'?'selected':''}>Gemini 4 Neon</option><option ${s.model==='Claude Sonnet 4'?'selected':''}>Claude Sonnet 4</option><option ${s.model==='Qwen3-Coder'?'selected':''}>Qwen3-Coder</option></select></div>
+          <div class="field"><label>Уровень рассуждений (--effort)</label><select id="setEffort"><option ${s.effort==='low'?'selected':''}>low</option><option ${s.effort==='medium'?'selected':''}>medium</option><option ${s.effort==='high'?'selected':''}>high</option></select></div>
+          <div class="field"><label>Режим (--mode)</label><select id="setMode"><option ${s.mode==='auto'?'selected':''}>auto</option><option ${s.mode==='plan'?'selected':''}>plan</option><option ${s.mode==='accept-edits'?'selected':''}>accept-edits</option></select></div>
+          <div class="config-item"><div class="config-content"><div class="config-title"><span>Автоочистка сессий</span><span style="color:var(--accent-green);">OFF</span></div><div class="config-desc">Только ручное удаление. Размер: ${s.diskMb} MB.</div></div></div>
+          <button class="btn-ghost" id="btnDiskCompact" style="width:100%; justify-content:center;">Сжать файлы сессии на диске</button>
+        `;
+        $('setModel').onchange = (e) => { s.model = e.target.value; renderStatusBar(); };
+        $('setEffort').onchange = (e) => { s.effort = e.target.value; renderStatusBar(); };
+        $('setMode').onchange = (e) => { s.mode = e.target.value; renderStatusBar(); };
+        $('btnDiskCompact').onclick = () => { s.diskMb = Math.max(2, Math.round(s.diskMb * 0.6)); renderAll(); showToast('Файлы сжаты (бэкап сохранён)'); };
+      }
+    }
+
+    function renderStatusBar() {
+      const s = getSession();
+      $('sbAgent').textContent = `${s.agent} · ${s.mode} · ${s.model} · ${s.effort}`;
+      let totalRam = 0, totalDisk = 0;
+      state.projects.forEach(p => p.sessions.forEach(ss => { totalRam += ss.ramMb; totalDisk += ss.diskMb; }));
+      $('sbRam').textContent = `Active RAM: ${totalRam} MB`;
+      $('sbDisk').textContent = `Sessions Disk: ${totalDisk} MB`;
+      const sysTok =
+        state.rules.filter(r => r.enabled).reduce((a, b) => a + b.tokens, 0) +
+        state.mcps.filter(m => m.enabled).reduce((a, b) => a + b.tokens, 0) +
+        state.skills.filter(sk => sk.enabled).reduce((a, b) => a + b.tokens, 0);
+      $('sbSysTokens').textContent = `System Prompt: ~${(sysTok / 1000).toFixed(1)}K tok`;
+    }
+
+    // ============== INTERACTIONS ==============
+    $('themeSelect').onchange = (e) => {
+      document.documentElement.setAttribute('data-theme', e.target.value);
+      showToast(`Тема: ${e.target.options[e.target.selectedIndex].text}`);
+    };
+
+    $('btnPrevRendered').onclick = () => { state.previewMode = 'rendered'; renderPreviewPane(); };
+    $('btnPrevRaw').onclick = () => { state.previewMode = 'raw'; renderPreviewPane(); };
+    $('btnClosePreview').onclick = () => { state.previewFile = null; renderPreviewPane(); renderExplorer(); };
+
+    function updateTokenEstimate() {
+      const text = $('promptInput').value;
+      const tok = Math.ceil(text.length / 3) + state.attachments.length * 256;
+      $('promptTokEst').textContent = `~${tok} tok`;
+    }
+
+    function sendPrompt() {
+      const input = $('promptInput');
+      const text = input.value.trim();
+      if (!text && !state.attachments.length) return;
+      const s = getSession();
+      if (s.status === 'sleeping') toggleSleep(s);
+      const attText = state.attachments.length ? ` [${state.attachments.join(', ')}]` : '';
+      s.log.push({ type: 'user', text: text + attText });
+      if (s.ctxMaxK > 0) s.ctxUsedK = Math.min(s.ctxMaxK, +(s.ctxUsedK + Math.max(0.8, text.length / 200)).toFixed(1));
+      s.log.push({ type: 'agent', text: `[${s.agent} в живом PTY] Принял запрос: "${text || 'скриншот'}".` });
+      input.value = '';
+      state.attachments = [];
+      updateTokenEstimate();
+      renderAll();
+    }
+
+    $('terminalOutput').addEventListener('mouseup', () => {
+      if (!state.copyOnSelect) return;
+      const sel = window.getSelection().toString().trim();
+      if (sel.length > 0) {
+        navigator.clipboard?.writeText(sel).catch(() => {});
+        showToast(`Скопировано (${sel.length} симв.)`);
+      }
+    });
+
+    $('promptInput').addEventListener('paste', (e) => {
+      for (const item of (e.clipboardData?.items || [])) {
+        if (item.type.startsWith('image/')) {
+          e.preventDefault();
+          const name = `clipboard_${new Date().toTimeString().slice(0,8).replace(/:/g,'')}.png`;
+          state.attachments.push(name);
+          renderAttachments(); updateTokenEstimate();
+          showToast(`Картинка вставлена: ${name}`);
+        }
+      }
+    });
+    $('promptInput').addEventListener('input', updateTokenEstimate);
+    $('promptInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendPrompt(); }
+    });
+    $('btnSendPrompt').onclick = sendPrompt;
+
+    $('btnAttachImg').onclick = () => {
+      const name = `screenshot_${Math.floor(Math.random()*900+100)}.png`;
+      state.attachments.push(name);
+      renderAttachments(); updateTokenEstimate();
+    };
+
+    $('btnCompact').onclick = () => {
+      const s = getSession();
+      if (s.ctxMaxK === 0) return showToast('В обычном shell нет контекста LLM');
+      if (s.status === 'sleeping') toggleSleep(s);
+      const before = s.ctxUsedK;
+      s.ctxUsedK = +(Math.max(4.2, s.ctxUsedK * 0.25)).toFixed(1);
+      s.log.push({ type: 'sys', text: `/compact → контекст сжат: ${before}K → ${s.ctxUsedK}K токенов` });
+      renderAll();
+      showToast(`Контекст сжат: ${before}K → ${s.ctxUsedK}K`);
+    };
+
+    $('btnHandoff').onclick = () => {
+      const s = getSession();
+      openModal('Handoff — Передать контекст в другого агента', `
+        <div class="field"><label>Целевой CLI-агент</label><select id="hoAgent"><option value="claude">claude</option><option value="agy">agy</option><option value="qwen">qwen</option></select></div>
+        <div class="field"><label>Имя новой сессии</label><input id="hoName" value="${escapeHtml(s.name)} (handoff)" /></div>
+      `, () => {
+        const agent = $('hoAgent').value;
+        const name = $('hoName').value.trim() || 'Handoff session';
+        const p = getProject();
+        const newId = 's' + Date.now();
+        p.sessions.unshift({
+          id: newId, name, agent, model: agent === 'claude' ? 'Claude Sonnet 4' : 'Gemini 4 Neon',
+          effort: 'medium', mode: 'auto', uuid: 'handoff-' + Date.now(),
+          status: 'active', tagColor: 'cyan', pinned: false, ramMb: 45, diskMb: 2,
+          ctxUsedK: 4.5, ctxMaxK: agent === 'agy' ? 1000 : 200, brainFiles: [],
+          log: [{ type: 'sys', text: `Handoff из "${s.name}" (${s.agent}) → ${agent}` }]
+        });
+        state.activeSessionId = newId;
+        closeModal(); renderAll();
+      });
+    };
+
+    function openModal(title, bodyHtml, onConfirm, confirmText = 'Сохранить') {
+      $('modalTitle').textContent = title;
+      $('modalBody').innerHTML = bodyHtml;
+      $('modalFooter').innerHTML = `<button class="btn-ghost" id="mCancel">Отмена</button>${onConfirm ? `<button class="btn-primary" id="mOk">${confirmText}</button>` : ''}`;
+      $('modalBackdrop').classList.add('open');
+      $('mCancel').onclick = closeModal;
+      if (onConfirm) $('mOk').onclick = onConfirm;
+    }
+    function closeModal() { $('modalBackdrop').classList.remove('open'); }
+    $('modalClose').onclick = closeModal;
+    $('modalBackdrop').onclick = (e) => { if (e.target === $('modalBackdrop')) closeModal(); };
+
+    function openFileModal(file) {
+      openModal(`${file.name} (${file.size || ''})`, `
+        <div class="field">
+          <label>Содержимое файла (редактирование)</label>
+          <textarea id="fileEditArea">${escapeHtml(file.content || '')}</textarea>
+        </div>
+      `, () => {
+        file.content = $('fileEditArea').value;
+        closeModal();
+        if (state.previewFile === file) renderPreviewPane();
+        showToast(`Сохранено: ${file.name}`);
+      });
+    }
+
+    $('btnNewSession').onclick = () => {
+      openModal('Новая сессия', `
+        <div class="field"><label>Название сессии</label><input id="nsName" placeholder="Например: Рефакторинг Git-панели" /></div>
+        <div class="field"><label>CLI-агент</label><select id="nsAgent"><option value="agy">agy</option><option value="claude">claude</option><option value="qwen">qwen</option><option value="zsh">zsh</option></select></div>
+      `, () => {
+        const name = $('nsName').value.trim() || 'Новая сессия';
+        const agent = $('nsAgent').value;
+        const p = getProject();
+        const id = 's' + Date.now();
+        p.sessions.unshift({
+          id, name, agent, model: agent === 'agy' ? 'Gemini 4 Neon' : (agent === 'claude' ? 'Claude Sonnet 4' : '—'),
+          effort: 'medium', mode: agent === 'zsh' ? 'shell' : 'auto', uuid: 'uuid-' + Date.now(),
+          status: 'active', tagColor: 'green', pinned: false, ramMb: agent === 'zsh' ? 12 : 46, diskMb: 1,
+          ctxUsedK: agent === 'zsh' ? 0 : 4.2, ctxMaxK: agent === 'agy' ? 1000 : (agent === 'zsh' ? 0 : 200),
+          brainFiles: [], log: [{ type: 'sys', text: `${p.path}\n${agent}` }]
+        });
+        state.activeSessionId = id;
+        closeModal(); renderAll();
+      }, 'Создать');
+    };
+
+    $('btnAddProject').onclick = () => {
+      openModal('Добавить проект', `
+        <div class="field"><label>Имя проекта</label><input id="npName" placeholder="my-service" /></div>
+        <div class="field"><label>Путь к папке</label><input id="npPath" value="~/Documents/MyProjects/" /></div>
+      `, () => {
+        const name = $('npName').value.trim() || 'new-project';
+        const path = $('npPath').value.trim() || `~/Documents/MyProjects/${name}`;
+        const id = 'p' + Date.now();
+        state.projects.push({
+          id, name, path, currentBranch: 'main', branches: ['main'],
+          commits: [{ hash: '0001a2b', msg: 'initial commit', ref: 'main', time: 'just now' }],
+          files: [{ name: 'README.md', type: 'file', size: '0.5 KB', content: `# ${name}` }],
+          sessions: [{
+            id: 's' + Date.now(), name: 'Main Session', agent: 'agy', model: 'Gemini 4 Neon',
+            effort: 'medium', mode: 'auto', uuid: 'new-proj-' + Date.now(),
+            status: 'active', tagColor: null, pinned: false, ramMb: 44, diskMb: 1, ctxUsedK: 4.1, ctxMaxK: 1000,
+            brainFiles: [], log: [{ type: 'sys', text: `${path}\nagy` }]
+          }]
+        });
+        state.activeProjectId = id;
+        state.activeSessionId = state.projects[state.projects.length - 1].sessions[0].id;
+        closeModal(); renderAll();
+      }, 'Открыть');
+    };
+
+    $('btnCreateBranch').onclick = () => {
+      const val = $('newBranchInput').value.trim();
+      if (!val) return;
+      const p = getProject();
+      if (!p.branches.includes(val)) {
+        p.branches.push(val); p.currentBranch = val; $('newBranchInput').value = '';
+        renderAll(); showToast(`Создана ветка ${val}`);
+      }
+    };
+
+    $('railSessions').onclick = () => {
+      const hidden = $('panelSessions').classList.toggle('hidden');
+      $('resizerSessions').classList.toggle('hidden', hidden);
+      $('railSessions').classList.toggle('active', !hidden);
+    };
+    $('railExplorer').onclick = () => {
+      const hidden = $('panelExplorer').classList.toggle('hidden');
+      $('resizerExplorer').classList.toggle('hidden', hidden);
+      $('railExplorer').classList.toggle('active', !hidden);
+    };
+    const toggleGit = () => {
+      state.gitOpen = !state.gitOpen;
+      $('bottomGitDrawer').classList.toggle('hidden', !state.gitOpen);
+      $('resizerBottom').classList.toggle('hidden', !state.gitOpen);
+      $('railGit').classList.toggle('active', state.gitOpen);
+    };
+    $('railGit').onclick = toggleGit;
+    $('topGitPill').onclick = toggleGit;
+    $('btnCloseGit').onclick = toggleGit;
+
+    ['rules', 'mcp', 'skills', 'settings'].forEach(tab => {
+      const id = 'rail' + tab.charAt(0).toUpperCase() + tab.slice(1);
+      $(id).onclick = () => { state.rightTab = state.rightTab === tab ? null : tab; renderRightPanel(); };
+    });
+    $('btnCloseRight').onclick = () => { state.rightTab = null; renderRightPanel(); };
+    $('tabProjectFiles').onclick = () => { state.explorerTab = 'project'; renderExplorer(); };
+    $('tabBrainFiles').onclick = () => { state.explorerTab = 'brain'; renderExplorer(); };
+    $('sessionSearch').oninput = renderSessions;
+    $('btnWakeSession').onclick = () => toggleSleep(getSession());
+    $('btnCopyOnSelect').onclick = () => {
+      state.copyOnSelect = !state.copyOnSelect;
+      $('btnCopyOnSelect').classList.toggle('active', state.copyOnSelect);
+    };
+    $('btnTogglePromptBar').onclick = () => {
+      state.promptBarOpen = !state.promptBarOpen;
+      $('promptBar').classList.toggle('collapsed', !state.promptBarOpen);
+      $('btnTogglePromptBar').classList.toggle('active', state.promptBarOpen);
+    };
+
+    // Resizers
+    function setupVerticalResizer(resizerId, targetId, invert = false) {
+      const resizer = $(resizerId), target = $(targetId);
+      resizer.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        resizer.classList.add('dragging');
+        const startX = e.clientX, startW = target.getBoundingClientRect().width;
+        const onMove = (ev) => {
+          const dx = invert ? (startX - ev.clientX) : (ev.clientX - startX);
+          target.style.width = Math.max(160, Math.min(540, startW + dx)) + 'px';
+        };
+        const onUp = () => {
+          resizer.classList.remove('dragging');
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
+    }
+    setupVerticalResizer('resizerSessions', 'panelSessions', false);
+    setupVerticalResizer('resizerExplorer', 'panelExplorer', false);
+    setupVerticalResizer('resizerPreview', 'filePreviewPane', true);
+    setupVerticalResizer('resizerRight', 'panelRight', true);
+
+    $('resizerBottom').addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const target = $('bottomGitDrawer');
+      $('resizerBottom').classList.add('dragging');
+      const startY = e.clientY, startH = target.getBoundingClientRect().height;
+      const onMove = (ev) => { target.style.height = Math.max(110, Math.min(360, startH + (startY - ev.clientY))) + 'px'; };
+      const onUp = () => {
+        $('resizerBottom').classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    // Picker
+    $('btnPicker').onclick = () => {
+      state.pickerActive = !state.pickerActive;
+      document.body.classList.toggle('picker-mode', state.pickerActive);
+      $('btnPicker').classList.toggle('active', state.pickerActive);
+      if (!state.pickerActive) { $('pickerOutline').style.display = 'none'; $('pickerLabel').style.display = 'none'; }
+      else showToast('Кликни на любой блок UI — скопирую его ID и размеры');
+    };
+    document.addEventListener('mousemove', (e) => {
+      if (!state.pickerActive) return;
+      const comp = e.target.closest('[data-component]');
+      if (!comp) return;
+      const r = comp.getBoundingClientRect();
+      const o = $('pickerOutline'), l = $('pickerLabel');
+      o.style.display = 'block'; o.style.left = r.left + 'px'; o.style.top = r.top + 'px';
+      o.style.width = r.width + 'px'; o.style.height = r.height + 'px';
+      l.style.display = 'block'; l.style.left = r.left + 'px'; l.style.top = Math.max(0, r.top - 18) + 'px';
+      l.textContent = `${comp.dataset.component} (${Math.round(r.width)}×${Math.round(r.height)})`;
+    });
+    document.addEventListener('click', (e) => {
+      if (!state.pickerActive || e.target.closest('#btnPicker')) return;
+      e.preventDefault(); e.stopPropagation();
+      const comp = e.target.closest('[data-component]');
+      if (comp) {
+        const r = comp.getBoundingClientRect();
+        const info = `<${comp.dataset.component} width=${Math.round(r.width)}px height=${Math.round(r.height)}px />`;
+        navigator.clipboard?.writeText(info).catch(() => {});
+        showToast(`Скопировано для агента: ${info}`);
+      }
+      state.pickerActive = false;
+      document.body.classList.remove('picker-mode');
+      $('btnPicker').classList.remove('active');
+      $('pickerOutline').style.display = 'none'; $('pickerLabel').style.display = 'none';
+    }, true);
+
+    renderAll();
+  </script>
+</body>
+</html>
