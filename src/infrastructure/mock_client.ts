@@ -3,6 +3,8 @@ import {
   AgentType,
   EffortLevel,
   GitFileStatus,
+  IssueTrackerKind,
+  RuleScope,
   SessionStatus,
   SessionTagColor,
   ThemeId,
@@ -12,12 +14,19 @@ import {
   DiscoveredProject,
   FileEntry,
   GitStatusSummary,
+  HandoffResult,
+  IssueListResponse,
+  McpServerItem,
   Project,
   PtyExitEvent,
   PtyOutputEvent,
+  RuleItem,
   Session,
   SessionMetrics,
   SessionSnapshot,
+  SkillItem,
+  TrackerConfigInput,
+  TrackerConfigView,
   UpdateSessionMetaPayload,
 } from '../domain/models';
 import { BackendClient } from '../domain/ports';
@@ -133,6 +142,10 @@ export class MockBackendClient implements BackendClient {
 
   async pickDirectory(): Promise<string | null> {
     return '~/Documents/MyProjects/selected-folder';
+  }
+
+  async pickFile(): Promise<string | null> {
+    return '~/Documents/MyProjects/ai-app/README.md';
   }
 
   async addProject(name: string, path: string, defaultAgent?: AgentType): Promise<Project> {
@@ -362,6 +375,150 @@ export class MockBackendClient implements BackendClient {
 
   async gitCreateBranch(projectId: string, branchName: string): Promise<GitStatusSummary> {
     return this.gitCheckout(projectId, branchName);
+  }
+
+  private mockRules: RuleItem[] = [
+    {
+      id: '/mock/AGENTS.md',
+      name: 'AGENTS.md',
+      path: '/mock/AGENTS.md',
+      scope: RuleScope.Project,
+      enabled: true,
+      estimated_tokens: 420,
+      size_bytes: 1680,
+    },
+    {
+      id: '/mock/global_rules.md',
+      name: 'global_rules.md',
+      path: '/mock/global_rules.md',
+      scope: RuleScope.Global,
+      enabled: true,
+      estimated_tokens: 180,
+      size_bytes: 720,
+    },
+  ];
+
+  private mockMcpServers: McpServerItem[] = [
+    {
+      name: 'context7',
+      command: 'npx',
+      args: ['-y', '@upstash/context7-mcp'],
+      enabled: true,
+      scope: RuleScope.Global,
+      source_path: '/mock/mcp_config.json',
+      is_http: false,
+    },
+  ];
+
+  async listRules(): Promise<RuleItem[]> {
+    return this.mockRules.map((r) => ({ ...r }));
+  }
+
+  async toggleRule(rulePath: string, enabled: boolean): Promise<RuleItem> {
+    const found = this.mockRules.find((r) => r.path === rulePath);
+    if (!found) throw new Error(`Rule not found: ${rulePath}`);
+    found.enabled = enabled;
+    return { ...found };
+  }
+
+  async listMcpServers(): Promise<McpServerItem[]> {
+    return this.mockMcpServers.map((m) => ({ ...m }));
+  }
+
+  async toggleMcpServer(_sourcePath: string, serverName: string, enabled: boolean): Promise<void> {
+    const found = this.mockMcpServers.find((m) => m.name === serverName);
+    if (found) found.enabled = enabled;
+  }
+
+  async listSkills(): Promise<SkillItem[]> {
+    return [
+      {
+        name: 'systematic-debugging',
+        description: 'Structured root-cause debugging workflow',
+        path: '/mock/skills/systematic-debugging/SKILL.md',
+        scope: RuleScope.Global,
+        invocation: '/systematic-debugging',
+      },
+    ];
+  }
+
+  async listAgentModels(agentType: AgentType): Promise<string[]> {
+    if (agentType === AgentType.Agy) {
+      return ['Gemini 4 Neon', 'Gemini 4 Carbon', 'Claude Opus 5.5'];
+    }
+    return [];
+  }
+
+  private mockTrackerByProject: Record<string, TrackerConfigView> = {};
+
+  async getTrackerConfig(projectId: string): Promise<TrackerConfigView> {
+    return (
+      this.mockTrackerByProject[projectId] ?? {
+        tracker_kind: IssueTrackerKind.None,
+        base_url: '',
+        project_key: '',
+        email: '',
+        has_token: false,
+        configured: false,
+      }
+    );
+  }
+
+  async configureIssueTracker(
+    projectId: string,
+    input: TrackerConfigInput,
+  ): Promise<TrackerConfigView> {
+    const prev = await this.getTrackerConfig(projectId);
+    const hasToken = Boolean(input.api_token?.trim()) || prev.has_token;
+    const configured =
+      input.tracker_kind === IssueTrackerKind.Linear
+        ? hasToken
+        : input.tracker_kind === IssueTrackerKind.Jira
+          ? Boolean(input.base_url.trim()) && hasToken
+          : false;
+    const next: TrackerConfigView = {
+      tracker_kind: input.tracker_kind,
+      base_url: input.base_url,
+      project_key: input.project_key,
+      email: input.email,
+      has_token: hasToken,
+      configured,
+    };
+    this.mockTrackerByProject[projectId] = next;
+    return { ...next };
+  }
+
+  async listIssues(projectId: string): Promise<IssueListResponse> {
+    const cfg = await this.getTrackerConfig(projectId);
+    return {
+      provider: cfg.tracker_kind,
+      configured: cfg.configured,
+      issues: [],
+      available_statuses: ['Open', 'In Progress', 'Done'],
+      available_releases: ['v1.0.0'],
+    };
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async handoffSession(
+    sourceSessionId: string,
+    targetAgent: AgentType,
+    note?: string,
+  ): Promise<HandoffResult> {
+    const source = this.sessions.find((s) => s.id === sourceSessionId);
+    const projectId = source?.project_id ?? this.projects[0].id;
+    const session = await this.createSession(
+      projectId,
+      `Handoff: ${source?.name ?? 'Session'}`,
+      targetAgent,
+    );
+    return {
+      session,
+      summary_preview: `Continue work handed off from ${source?.name ?? 'session'}.${note ? `\n\n${note}` : ''}`,
+    };
   }
 
   async onPtyOutput(handler: (event: PtyOutputEvent) => void): Promise<() => void> {

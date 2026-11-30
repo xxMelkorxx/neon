@@ -3,6 +3,8 @@ import {
   AgentType,
   EffortLevel,
   GitFileStatus,
+  IssueTrackerKind,
+  RuleScope,
   SessionStatus,
   SessionTagColor,
   ThemeId,
@@ -128,4 +130,83 @@ export interface PreviewFileState {
   name: string;
   relativePath: string;
   content: string;
+}
+
+export interface RuleItem {
+  id: string;
+  name: string;
+  path: string;
+  scope: RuleScope;
+  enabled: boolean;
+  estimated_tokens: number;
+  size_bytes: number;
+}
+
+export interface McpServerItem {
+  name: string;
+  command: string;
+  args: string[];
+  enabled: boolean;
+  scope: RuleScope;
+  source_path: string;
+  is_http: boolean;
+}
+
+export interface SkillItem {
+  name: string;
+  description: string;
+  path: string;
+  scope: RuleScope;
+  invocation: string;
+}
+
+export interface TrackerIssue {
+  key: string;
+  title: string;
+  description: string;
+  status: string;
+  issue_type: string | null;
+  assignee: string | null;
+  epic_key: string | null;
+  fix_versions: string[];
+  url: string | null;
+}
+
+export interface IssueFilter {
+  query?: string | null;
+  status?: string | null;
+  assignee?: string | null;
+  issue_type?: string | null;
+  release?: string | null;
+  epic?: string | null;
+}
+
+export interface IssueListResponse {
+  provider: IssueTrackerKind;
+  configured: boolean;
+  issues: TrackerIssue[];
+  available_statuses: string[];
+  available_releases: string[];
+}
+
+export interface TrackerConfigView {
+  tracker_kind: IssueTrackerKind;
+  base_url: string;
+  project_key: string;
+  email: string;
+  has_token: boolean;
+  configured: boolean;
+}
+
+export interface TrackerConfigInput {
+  tracker_kind: IssueTrackerKind;
+  base_url: string;
+  project_key: string;
+  email: string;
+  api_token: string | null;
+}
+
+export interface HandoffResult {
+  session: Session;
+  summary_preview: string;
 }

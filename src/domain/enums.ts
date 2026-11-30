@@ -54,7 +54,45 @@ export enum GitFileStatus {
   Conflicted = 'conflicted',
 }
 
+export enum RuleScope {
+  Project = 'project',
+  Global = 'global',
+}
+
+export enum IssueTrackerKind {
+  None = 'none',
+  Jira = 'jira',
+  Linear = 'linear',
+}
+
+export enum RightPanelTab {
+  Rules = 'rules',
+  Mcp = 'mcp',
+  Skills = 'skills',
+  Settings = 'settings',
+  Tasks = 'tasks',
+}
+
 export const TERMINAL_DEFAULT_LINE_HEIGHT = 1.2;
+
+export const AGENT_MODEL_PRESETS: Readonly<Record<AgentType, readonly string[]>> = {
+  [AgentType.Agy]: [
+    'Gemini 4 Neon',
+    'Gemini 4 Carbon',
+    'Gemini 4 Argon',
+    'Gemini 4 Hydrogen',
+    'Orchestrator (Neon)',
+    'Orchestrator (Carbon)',
+    'Orchestrator (Argon)',
+    'Gemini 3.8 Flash',
+    'Claude Opus 5.5',
+    'Claude Sonnet 5.5',
+    'GPT-OSS 120B',
+  ],
+  [AgentType.Claude]: ['Claude Opus 5.5', 'Claude Sonnet 5.5', 'Claude Sonnet 4', 'Claude Haiku 3.5'],
+  [AgentType.Qwen]: ['Qwen3-Coder', 'Qwen3-235B', 'Qwen2.5-Coder'],
+  [AgentType.Zsh]: [],
+};
 
 export const TERMINAL_THEME_PALETTES: Readonly<
   Record<ThemeId, { background: string; foreground: string; cursor: string; selection: string }>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bot,
   Eraser,
@@ -58,6 +58,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
   const sessionsByProject = useAppStore((s) => s.sessionsByProject);
   const metricsBySession = useAppStore((s) => s.metricsBySession);
   const selectSession = useAppStore((s) => s.selectSession);
+  const reorderSessions = useAppStore((s) => s.reorderSessions);
   const createSession = useAppStore((s) => s.createSession);
   const deleteSession = useAppStore((s) => s.deleteSession);
   const deleteEmptySessions = useAppStore((s) => s.deleteEmptySessions);
@@ -77,11 +78,40 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
   const [cleanEmptyConfirmOpen, setCleanEmptyConfirmOpen] = useState(false);
+  const [dragSessionState, setDragSessionState] = useState<{
+    session: Session;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [palettePos, setPalettePos] = useState<{
     sessionId: string;
     x: number;
     y: number;
   } | null>(null);
+
+  useEffect(() => {
+    setPalettePos(null);
+  }, [activeSessionId, activeProjectId]);
+
+  useEffect(() => {
+    if (!palettePos) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.palette-popover')) {
+        setPalettePos(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPalettePos(null);
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [palettePos]);
 
   const sessions = activeProjectId ? (sessionsByProject[activeProjectId] ?? []) : [];
   const emptySessions = sessions.filter((s) => s.is_empty);
@@ -149,10 +179,58 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
     return (
       <div
         key={s.id}
+        data-session-card-id={s.id}
         className={`session-card ${s.id === activeSessionId ? 'active' : ''} ${
           !isActive ? 'sleeping' : ''
-        }`}
-        onClick={() => void selectSession(s.id)}
+        } ${dragSessionState?.session.id === s.id ? 'drag-placeholder' : ''}`}
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          if ((e.target as HTMLElement).closest('button')) return;
+          e.preventDefault();
+          const cardNode = e.currentTarget;
+          const rect = cardNode.getBoundingClientRect();
+          const offsetY = e.clientY - rect.top;
+          const startY = e.clientY;
+          let dragged = false;
+          let lastTargetId: string | null = null;
+
+          const onMove = (ev: MouseEvent) => {
+            if (!dragged && Math.abs(ev.clientY - startY) < 6) return;
+            if (!dragged) {
+              dragged = true;
+              document.body.classList.add('is-dragging');
+            }
+            setDragSessionState({
+              session: s,
+              left: rect.left,
+              top: ev.clientY - offsetY,
+              width: rect.width,
+              height: rect.height,
+            });
+            const el = document.elementFromPoint(rect.left + rect.width / 2, ev.clientY) as HTMLElement | null;
+            const cardEl = el?.closest('[data-session-card-id]') as HTMLElement | null;
+            const overId = cardEl?.dataset.sessionCardId ?? null;
+            if (overId && overId !== s.id && overId !== lastTargetId && activeProjectId) {
+              lastTargetId = overId;
+              reorderSessions(activeProjectId, s.id, overId);
+            } else if (overId === s.id) {
+              lastTargetId = null;
+            }
+          };
+
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            document.body.classList.remove('is-dragging');
+            setDragSessionState(null);
+            if (!dragged) {
+              void selectSession(s.id);
+            }
+          };
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           setPalettePos({ sessionId: s.id, x: e.clientX, y: e.clientY });
@@ -391,6 +469,35 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
           </>
         )}
       </div>
+
+      {dragSessionState && (
+        <div
+          className="session-card active drag-ghost"
+          style={{
+            left: dragSessionState.left,
+            top: dragSessionState.top,
+            width: dragSessionState.width,
+            height: dragSessionState.height,
+          }}
+        >
+          <div className="session-top">
+            <span
+              className={`agent-dot ${
+                dragSessionState.session.status === SessionStatus.Active
+                  ? 'status-active'
+                  : 'status-sleep'
+              }`}
+            />
+            <span className="session-name">{dragSessionState.session.name}</span>
+          </div>
+          <div className="session-meta">
+            <span className="agent-tag" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {renderAgentIcon(dragSessionState.session.agent_type)}
+              <span>{dragSessionState.session.agent_type}</span>
+            </span>
+          </div>
+        </div>
+      )}
 
       {palettePos && (
         <div

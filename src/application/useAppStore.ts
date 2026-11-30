@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 
 import {
+  AgentMode,
   AgentType,
   CursorStyle,
+  EffortLevel,
+  RightPanelTab,
   SessionStatus,
   SessionTagColor,
   TERMINAL_DEFAULT_LINE_HEIGHT,
@@ -12,11 +15,19 @@ import {
   AppConfig,
   DiscoveredProject,
   GitStatusSummary,
+  IssueFilter,
+  IssueListResponse,
+  McpServerItem,
   PreviewFileState,
   Project,
+  RuleItem,
   Session,
   SessionMetrics,
   SessionSnapshot,
+  SkillItem,
+  TrackerConfigInput,
+  TrackerConfigView,
+  TrackerIssue,
 } from '../domain/models';
 import { BackendClient } from '../domain/ports';
 import { createBackendClient } from '../infrastructure/client_factory';
@@ -27,6 +38,8 @@ const UI_PREFS_STORAGE_KEY = 'agywarp_ui_prefs_v1';
 
 interface PersistedUiPrefs {
   openProjectIds?: string[];
+  activeProjectId?: string | null;
+  sessionOrderByProject?: Record<string, string[]>;
   theme?: ThemeId;
   terminalFontFamily?: string;
   terminalFontSize?: number;
@@ -80,6 +93,14 @@ export interface AppStoreState {
   sessionsPanelOpen: boolean;
   explorerPanelOpen: boolean;
   gitDrawerOpen: boolean;
+  rightPanelTab: RightPanelTab | null;
+  rules: RuleItem[];
+  mcpServers: McpServerItem[];
+  skills: SkillItem[];
+  modelsByAgent: Partial<Record<AgentType, string[]>>;
+  trackerConfig: TrackerConfigView | null;
+  issuesResponse: IssueListResponse | null;
+  issuesError: string | null;
   gitStatusByProject: Record<string, GitStatusSummary>;
   previewFile: PreviewFileState | null;
   pendingPromptInsert: string | null;
@@ -90,11 +111,13 @@ export interface AppStoreState {
   bootstrap: () => Promise<void>;
   selectProject: (projectId: string) => Promise<void>;
   closeProjectTab: (projectId: string) => Promise<void>;
+  reorderProjectTabs: (fromProjectId: string, toProjectId: string) => void;
   refreshDiscoveredProjects: () => Promise<void>;
   pickDirectory: () => Promise<string | null>;
   addProject: (name: string, path: string, defaultAgent?: AgentType) => Promise<Project>;
   deleteProject: (projectId: string, purgeCliSessions: boolean) => Promise<void>;
   selectSession: (sessionId: string) => Promise<void>;
+  reorderSessions: (projectId: string, fromSessionId: string, toSessionId: string) => void;
   createSession: (name: string, agentType: AgentType, cols?: number, rows?: number) => Promise<Session>;
   deleteSession: (sessionId: string) => Promise<void>;
   deleteEmptySessions: () => Promise<number>;
@@ -122,10 +145,41 @@ export interface AppStoreState {
   checkoutBranch: (branchName: string) => Promise<void>;
   createBranch: (branchName: string) => Promise<void>;
   openFilePreview: (source: 'project' | 'brain', name: string, relativePath: string) => Promise<void>;
+  openIssuePreview: (issue: TrackerIssue) => void;
   closeFilePreview: () => void;
   queuePromptInsert: (snippet: string | null) => void;
+  setRightPanelTab: (tab: RightPanelTab | null) => void;
+  refreshIntelligence: (projectId?: string, agentType?: AgentType) => Promise<void>;
+  refreshAgentModels: (agentType: AgentType) => Promise<void>;
+  toggleRule: (rulePath: string, enabled: boolean) => Promise<void>;
+  toggleMcpServer: (sourcePath: string, serverName: string, enabled: boolean) => Promise<void>;
+  refreshTrackerConfig: (projectId?: string) => Promise<void>;
+  configureIssueTracker: (input: TrackerConfigInput, projectId?: string) => Promise<void>;
+  refreshIssues: (filter?: IssueFilter, projectId?: string) => Promise<void>;
+  updateSessionSettings: (
+    sessionId: string,
+    settings: { model?: string | null; effort?: EffortLevel; mode?: AgentMode },
+  ) => Promise<void>;
+  handoffSession: (
+    sourceSessionId: string,
+    targetAgent: AgentType,
+    note?: string,
+  ) => Promise<void>;
   togglePicker: () => void;
   showToast: (message: string | null) => void;
+}
+
+function applySavedSessionOrder(sessions: Session[], savedOrder?: string[]): Session[] {
+  if (!savedOrder || savedOrder.length === 0) return sessions;
+  const rank = new Map(savedOrder.map((id, idx) => [id, idx]));
+  return [...sessions].sort((a, b) => {
+    const ra = rank.get(a.id);
+    const rb = rank.get(b.id);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return 0;
+  });
 }
 
 /**
@@ -160,6 +214,14 @@ export function createAppStore(initialClient?: BackendClient) {
     sessionsPanelOpen: true,
     explorerPanelOpen: true,
     gitDrawerOpen: false,
+    rightPanelTab: null,
+    rules: [],
+    mcpServers: [],
+    skills: [],
+    modelsByAgent: {},
+    trackerConfig: null,
+    issuesResponse: null,
+    issuesError: null,
     gitStatusByProject: {},
     previewFile: null,
     pendingPromptInsert: null,
@@ -200,23 +262,29 @@ export function createAppStore(initialClient?: BackendClient) {
       });
 
       if (restoredOpenIds.length > 0) {
-        await get().selectProject(restoredOpenIds[0]);
+        const preferred =
+          prefs.activeProjectId && restoredOpenIds.includes(prefs.activeProjectId)
+            ? prefs.activeProjectId
+            : restoredOpenIds[0];
+        await get().selectProject(preferred);
       }
     },
 
     selectProject: async (projectId) => {
       const { client } = get();
-      const [sessions, metrics, git] = await Promise.all([
+      const [rawSessions, metrics, git] = await Promise.all([
         client.listSessions(projectId),
         client.getRuntimeMetrics(projectId),
         client.gitStatus(projectId).catch(() => null),
       ]);
+      const savedOrder = loadUiPrefs().sessionOrderByProject?.[projectId];
+      const sessions = applySavedSessionOrder(rawSessions, savedOrder);
 
       set((state) => {
         const nextOpen = state.openProjectIds.includes(projectId)
           ? state.openProjectIds
           : [...state.openProjectIds, projectId];
-        saveUiPrefs({ openProjectIds: nextOpen });
+        saveUiPrefs({ openProjectIds: nextOpen, activeProjectId: projectId });
         return {
           activeProjectId: projectId,
           openProjectIds: nextOpen,
@@ -247,9 +315,49 @@ export function createAppStore(initialClient?: BackendClient) {
         if (remainingIds.length > 0) {
           await get().selectProject(remainingIds[0]);
         } else {
+          saveUiPrefs({ activeProjectId: null });
           set({ activeProjectId: null, activeSessionId: null });
         }
       }
+    },
+
+    reorderProjectTabs: (fromProjectId, toProjectId) => {
+      if (fromProjectId === toProjectId) return;
+      set((state) => {
+        const next = [...state.openProjectIds];
+        const fromIdx = next.indexOf(fromProjectId);
+        const toIdx = next.indexOf(toProjectId);
+        if (fromIdx === -1 || toIdx === -1) return state;
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        saveUiPrefs({ openProjectIds: next });
+        return { openProjectIds: next };
+      });
+    },
+
+    reorderSessions: (projectId, fromSessionId, toSessionId) => {
+      if (fromSessionId === toSessionId) return;
+      set((state) => {
+        const list = [...(state.sessionsByProject[projectId] ?? [])];
+        const fromIdx = list.findIndex((s) => s.id === fromSessionId);
+        const toIdx = list.findIndex((s) => s.id === toSessionId);
+        if (fromIdx === -1 || toIdx === -1) return state;
+        const [moved] = list.splice(fromIdx, 1);
+        list.splice(toIdx, 0, moved);
+        const prevMap = loadUiPrefs().sessionOrderByProject ?? {};
+        saveUiPrefs({
+          sessionOrderByProject: {
+            ...prevMap,
+            [projectId]: list.map((s) => s.id),
+          },
+        });
+        return {
+          sessionsByProject: {
+            ...state.sessionsByProject,
+            [projectId]: list,
+          },
+        };
+      });
     },
 
     refreshDiscoveredProjects: async () => {
@@ -554,8 +662,202 @@ export function createAppStore(initialClient?: BackendClient) {
         showToast(String(err));
       }
     },
+    openIssuePreview: (issue) => {
+      const metaLines = [
+        `- **Status**: ${issue.status}`,
+        issue.issue_type ? `- **Type**: ${issue.issue_type}` : null,
+        issue.assignee ? `- **Assignee**: ${issue.assignee}` : null,
+        issue.epic_key ? `- **Epic**: ${issue.epic_key}` : null,
+        issue.fix_versions.length > 0
+          ? `- **Release**: ${issue.fix_versions.join(', ')}`
+          : null,
+        issue.url ? `- **URL**: ${issue.url}` : null,
+      ].filter(Boolean);
+
+      const content = [
+        `# ${issue.key}: ${issue.title}`,
+        '',
+        ...metaLines,
+        '',
+        '## Description',
+        '',
+        issue.description?.trim() ? issue.description : '_No description provided._',
+      ].join('\n');
+
+      set({
+        previewFile: {
+          source: 'project',
+          name: `${issue.key}.md`,
+          relativePath: issue.key,
+          content,
+        },
+      });
+    },
     closeFilePreview: () => set({ previewFile: null }),
     queuePromptInsert: (pendingPromptInsert) => set({ pendingPromptInsert }),
+    setRightPanelTab: (tab) => {
+      set((state) => ({
+        rightPanelTab: state.rightPanelTab === tab ? null : tab,
+      }));
+      const next = get().rightPanelTab;
+      if (next === RightPanelTab.Tasks) {
+        void get().refreshTrackerConfig();
+        void get().refreshIssues();
+      } else if (next) {
+        void get().refreshIntelligence();
+      }
+    },
+    refreshIntelligence: async (projectId, agentType) => {
+      const state = get();
+      const targetProjectId = projectId ?? state.activeProjectId;
+      if (!targetProjectId) return;
+      const activeSession = (state.sessionsByProject[targetProjectId] ?? []).find(
+        (s) => s.id === state.activeSessionId,
+      );
+      const targetAgent = agentType ?? activeSession?.agent_type;
+      const { client, showToast } = state;
+      try {
+        const [rules, mcpServers, skills] = await Promise.all([
+          client.listRules(targetProjectId, targetAgent),
+          client.listMcpServers(targetProjectId, targetAgent),
+          client.listSkills(targetProjectId, targetAgent),
+        ]);
+        set({ rules, mcpServers, skills });
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    refreshAgentModels: async (agentType) => {
+      const { client } = get();
+      try {
+        const models = await client.listAgentModels(agentType);
+        if (models.length > 0) {
+          set((state) => ({
+            modelsByAgent: { ...state.modelsByAgent, [agentType]: models },
+          }));
+        }
+      } catch {
+        // Keep fallback presets silently when CLI is offline or unsupported.
+      }
+    },
+    toggleRule: async (rulePath, enabled) => {
+      const { client, showToast } = get();
+      try {
+        await client.toggleRule(rulePath, enabled);
+        await get().refreshIntelligence();
+        showToast(enabled ? 'Rule enabled' : 'Rule disabled');
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    toggleMcpServer: async (sourcePath, serverName, enabled) => {
+      const { client, showToast } = get();
+      try {
+        await client.toggleMcpServer(sourcePath, serverName, enabled);
+        await get().refreshIntelligence();
+        showToast(`${serverName} ${enabled ? 'enabled' : 'disabled'}`);
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    refreshTrackerConfig: async (projectId) => {
+      const targetProjectId = projectId ?? get().activeProjectId;
+      if (!targetProjectId) return;
+      const { client } = get();
+      try {
+        const trackerConfig = await client.getTrackerConfig(targetProjectId);
+        set({ trackerConfig });
+      } catch {
+        // Ignore if unavailable.
+      }
+    },
+    configureIssueTracker: async (input, projectId) => {
+      const targetProjectId = projectId ?? get().activeProjectId;
+      if (!targetProjectId) return;
+      const { client, showToast } = get();
+      set({ issuesError: null });
+      try {
+        const trackerConfig = await client.configureIssueTracker(targetProjectId, input);
+        set({ trackerConfig });
+        if (trackerConfig.configured) {
+          showToast(`Connected to ${trackerConfig.tracker_kind}`);
+          await get().refreshIssues(undefined, targetProjectId);
+        } else {
+          set({
+            issuesResponse: {
+              provider: trackerConfig.tracker_kind,
+              configured: false,
+              issues: [],
+              available_statuses: [],
+              available_releases: [],
+            },
+          });
+          showToast('Tracker settings saved');
+        }
+      } catch (err) {
+        const msg = String(err);
+        set({ issuesError: msg });
+        showToast(msg);
+      }
+    },
+    refreshIssues: async (filter, projectId) => {
+      const targetProjectId = projectId ?? get().activeProjectId;
+      if (!targetProjectId) return;
+      const { client } = get();
+      set({ issuesError: null });
+      try {
+        const issuesResponse = await client.listIssues(targetProjectId, filter);
+        set({ issuesResponse, issuesError: null });
+      } catch (err) {
+        set({ issuesError: String(err) });
+      }
+    },
+    updateSessionSettings: async (sessionId, settings) => {
+      const { client, showToast } = get();
+      try {
+        const updated = await client.updateSessionMeta({
+          session_id: sessionId,
+          ...settings,
+        });
+        set((state) => {
+          const list = state.sessionsByProject[updated.project_id] ?? [];
+          return {
+            sessionsByProject: {
+              ...state.sessionsByProject,
+              [updated.project_id]: list.map((s) => (s.id === updated.id ? updated : s)),
+            },
+          };
+        });
+        showToast('Session settings saved');
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    handoffSession: async (sourceSessionId, targetAgent, note) => {
+      const { client, terminalCols, terminalRows, showToast } = get();
+      try {
+        const res = await client.handoffSession(
+          sourceSessionId,
+          targetAgent,
+          note,
+          terminalCols,
+          terminalRows,
+        );
+        const created = res.session;
+        set((state) => ({
+          sessionsByProject: {
+            ...state.sessionsByProject,
+            [created.project_id]: [created, ...(state.sessionsByProject[created.project_id] ?? [])],
+          },
+          activeSessionId: created.id,
+          promptBarOpen: true,
+          pendingPromptInsert: res.summary_preview,
+        }));
+        showToast(`Handed off to ${targetAgent} — review & press Enter in PromptBar`);
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
     togglePicker: () => set((s) => ({ pickerActive: !s.pickerActive })),
     showToast: (toastMessage) => set({ toastMessage }),
   }));

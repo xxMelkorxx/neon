@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy, Image as ImageIcon, Keyboard, Minimize2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Image as ImageIcon, Keyboard, Minimize2, Paperclip, X } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { SessionStatus } from '../../domain/enums';
+import {
+  AGENT_MODEL_PRESETS,
+  AgentMode,
+  AgentType,
+  EffortLevel,
+  SessionStatus,
+} from '../../domain/enums';
 import { Session } from '../../domain/models';
 import { estimatePromptTokens } from '../../utils/tokens';
 
@@ -14,9 +20,71 @@ interface PromptBarProps {
 const EXIT_COMMANDS = new Set(['/quit', '/exit']);
 const MAX_PROMPT_HEIGHT_PX = 180;
 
+interface ChipDropdownProps {
+  value: string;
+  options: readonly string[];
+  title: string;
+  onSelect: (value: string) => void;
+}
+
+const ChipDropdown: React.FC<ChipDropdownProps> = ({ value, options, title, onSelect }) => {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="chip-dropdown" ref={wrapRef}>
+      <button
+        type="button"
+        className={`chip-btn ${open ? 'active' : ''}`}
+        title={title}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>{value}</span>
+        <ChevronDown size={10} strokeWidth={1.7} style={{ opacity: 0.75 }} />
+      </button>
+      {open && (
+        <div className="chip-dropdown-menu" onContextMenu={(e) => e.preventDefault()}>
+          {options.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              className={`chip-dropdown-item ${opt === value ? 'selected' : ''}`}
+              onClick={() => {
+                onSelect(opt);
+                setOpen(false);
+              }}
+            >
+              <span>{opt}</span>
+              {opt === value && <Check size={11} strokeWidth={2} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 /**
- * Bottom terminal action strip (`/compact`, `AutoCopy`, `PromptBar`) with an overlay
- * multiline composer that expands upward without resizing or blinking the terminal.
+ * Bottom terminal action strip (`AutoCopy`, `PromptBar`, session controls, `/compact`)
+ * with an overlay multiline composer that expands upward without resizing the terminal.
  *
  * @param props - Active session metadata and scrollback capture callback.
  * @returns Rendered bottom action strip and optional composer overlay.
@@ -31,7 +99,19 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
   const toggleCopyOnSelect = useAppStore((s) => s.toggleCopyOnSelect);
   const sleepSession = useAppStore((s) => s.sleepSession);
   const wakeSession = useAppStore((s) => s.wakeSession);
+  const projects = useAppStore((s) => s.projects);
+  const activeProjectId = useAppStore((s) => s.activeProjectId);
+  const modelsByAgent = useAppStore((s) => s.modelsByAgent);
+  const refreshAgentModels = useAppStore((s) => s.refreshAgentModels);
+  const updateSessionSettings = useAppStore((s) => s.updateSessionSettings);
   const showToast = useAppStore((s) => s.showToast);
+
+  useEffect(() => {
+    if (!session || session.agent_type === AgentType.Zsh) return;
+    if (!modelsByAgent[session.agent_type]) {
+      void refreshAgentModels(session.agent_type);
+    }
+  }, [session?.agent_type, modelsByAgent, refreshAgentModels]);
 
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -82,6 +162,22 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
     await client.ptyWrite(session.id, `${trimmed}${attachmentSuffix}\r`);
     setText('');
     setAttachments([]);
+  };
+
+  const handleAttachFile = async () => {
+    try {
+      const picked = await client.pickFile();
+      if (!picked) return;
+      const activeProject = projects.find((p) => p.id === activeProjectId);
+      let refPath = picked;
+      if (activeProject && picked.startsWith(`${activeProject.path}/`)) {
+        refPath = picked.slice(activeProject.path.length + 1);
+      }
+      queuePromptInsert(`@${refPath}`);
+      showToast(`Attached @${refPath}`);
+    } catch (err) {
+      showToast(String(err));
+    }
   };
 
   const handleCompact = async () => {
@@ -154,7 +250,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
       )}
 
       <div className="terminal-bottom-bar" data-component="TerminalActionBar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`chip-btn ${copyOnSelect ? 'active' : ''}`}
@@ -173,6 +269,55 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
             <Keyboard size={11} strokeWidth={1.7} />
             <span>PromptBar</span>
           </button>
+
+          {session && session.agent_type !== AgentType.Zsh && (
+            <>
+              <ChipDropdown
+                title="Session model (loaded from CLI)"
+                value={
+                  session.model ??
+                  modelsByAgent[session.agent_type]?.[0] ??
+                  AGENT_MODEL_PRESETS[session.agent_type][0] ??
+                  'Model'
+                }
+                options={Array.from(
+                  new Set([
+                    ...(session.model ? [session.model] : []),
+                    ...(modelsByAgent[session.agent_type] ??
+                      AGENT_MODEL_PRESETS[session.agent_type]),
+                  ]),
+                )}
+                onSelect={(val) => void updateSessionSettings(session.id, { model: val || null })}
+              />
+              <ChipDropdown
+                title="Reasoning effort"
+                value={session.effort}
+                options={Object.values(EffortLevel)}
+                onSelect={(val) =>
+                  void updateSessionSettings(session.id, { effort: val as EffortLevel })
+                }
+              />
+              <ChipDropdown
+                title="Agent execution mode"
+                value={session.mode}
+                options={Object.values(AgentMode)}
+                onSelect={(val) =>
+                  void updateSessionSettings(session.id, { mode: val as AgentMode })
+                }
+              />
+            </>
+          )}
+
+          <button
+            type="button"
+            className="chip-btn"
+            onClick={() => void handleAttachFile()}
+            title="Pick a file via dialog and insert its @path into PromptBar"
+          >
+            <Paperclip size={11} strokeWidth={1.7} />
+            <span>File</span>
+          </button>
+
           <button type="button" className="chip-btn" onClick={() => void handleCompact()}>
             <Minimize2 size={11} strokeWidth={1.7} />
             <span>/compact</span>

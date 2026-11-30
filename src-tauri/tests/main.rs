@@ -14,6 +14,7 @@ mod infrastructure {
     mod adapters_test;
     mod discovery_test;
     mod fs_git_test;
+    mod intelligence_test;
     mod sqlite_repo_test;
 }
 

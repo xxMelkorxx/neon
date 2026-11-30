@@ -15,6 +15,24 @@ pub enum GitFileStatus {
     Conflicted,
 }
 
+/// Scope of an agent rule, memory file, or skill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleScope {
+    Project,
+    Global,
+}
+
+/// Supported external issue tracker backends configured in `config.yaml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueTrackerKind {
+    #[default]
+    None,
+    Jira,
+    Linear,
+}
+
 /// Supported CLI agent runtimes managed by AgyWarp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

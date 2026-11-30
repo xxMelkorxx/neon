@@ -7,7 +7,6 @@ import {
   Edit3,
   ExternalLink,
   Eye,
-  FileText,
   Folder,
   PenLine,
   RefreshCw,
@@ -18,6 +17,7 @@ import { useAppStore } from '../../application/useAppStore';
 import { GitFileStatus } from '../../domain/enums';
 import { FileEntry, Project, Session } from '../../domain/models';
 import { formatBytes } from '../../utils/tokens';
+import { FileTypeIcon } from './FileTypeIcon';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.userAgent);
 
@@ -317,9 +317,9 @@ export const FileExplorerPanel: React.FC<FileExplorerPanelProps> = ({
               <span style={{ width: 12, display: 'inline-block' }} />
             )}
             {entry.is_dir ? (
-              <Folder size={13} strokeWidth={1.7} />
+              <Folder size={13} strokeWidth={1.7} style={{ flexShrink: 0 }} />
             ) : (
-              <FileText size={13} strokeWidth={1.7} />
+              <FileTypeIcon filename={entry.name} />
             )}
             <span className="tree-name" title={entry.relative_path}>
               {entry.name}

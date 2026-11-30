@@ -13,6 +13,8 @@ import { FileExplorerPanel } from './presentation/components/FileExplorerPanel';
 import { FilePreviewPane } from './presentation/components/FilePreviewPane';
 import { GitBottomDrawer } from './presentation/components/GitBottomDrawer';
 import { PromptBar } from './presentation/components/PromptBar';
+import { RightToolPanel } from './presentation/components/RightToolPanel';
+import { RightToolRail } from './presentation/components/RightToolRail';
 import { SessionsPanel } from './presentation/components/SessionsPanel';
 import { StatusBar } from './presentation/components/StatusBar';
 import { TerminalPane } from './presentation/components/TerminalPane';
@@ -34,6 +36,10 @@ const GIT_DEFAULT_HEIGHT = 175;
 const GIT_MIN_HEIGHT = 120;
 const GIT_MAX_HEIGHT = 360;
 
+const RIGHT_PANEL_DEFAULT_WIDTH = 300;
+const RIGHT_PANEL_MIN_WIDTH = 220;
+const RIGHT_PANEL_MAX_WIDTH = 500;
+
 /**
  * Root desktop shell assembling Phase 1 + Phase 2 panels
  * (TopBar, LeftToolRail, Sessions, File Explorer, Terminal, File Preview, Git Drawer).
@@ -53,6 +59,7 @@ export const App: React.FC = () => {
   const sessionsPanelOpen = useAppStore((s) => s.sessionsPanelOpen);
   const explorerPanelOpen = useAppStore((s) => s.explorerPanelOpen);
   const gitDrawerOpen = useAppStore((s) => s.gitDrawerOpen);
+  const rightPanelTab = useAppStore((s) => s.rightPanelTab);
   const previewFile = useAppStore((s) => s.previewFile);
   const toggleSessionsPanel = useAppStore((s) => s.toggleSessionsPanel);
   const toggleExplorerPanel = useAppStore((s) => s.toggleExplorerPanel);
@@ -65,6 +72,7 @@ export const App: React.FC = () => {
   const [sessionsWidth, setSessionsWidth] = useState(SESSIONS_PANEL_DEFAULT_WIDTH);
   const [explorerWidth, setExplorerWidth] = useState(EXPLORER_DEFAULT_WIDTH);
   const [previewWidth, setPreviewWidth] = useState(PREVIEW_DEFAULT_WIDTH);
+  const [rightPanelWidth, setRightPanelWidth] = useState(RIGHT_PANEL_DEFAULT_WIDTH);
   const [gitHeight, setGitHeight] = useState(GIT_DEFAULT_HEIGHT);
   const [activeDrag, setActiveDrag] = useState<string | null>(null);
 
@@ -283,6 +291,29 @@ export const App: React.FC = () => {
             </>
           )}
         </div>
+
+        {rightPanelTab && (
+          <>
+            <div
+              className={`resizer-v ${activeDrag === 'right-panel' ? 'dragging' : ''}`}
+              onMouseDown={startHorizontalDrag(
+                'right-panel',
+                rightPanelWidth,
+                RIGHT_PANEL_MIN_WIDTH,
+                RIGHT_PANEL_MAX_WIDTH,
+                true,
+                setRightPanelWidth,
+              )}
+            />
+            <RightToolPanel
+              width={rightPanelWidth}
+              project={activeProject}
+              session={activeSession}
+            />
+          </>
+        )}
+
+        <RightToolRail />
       </div>
 
       <StatusBar session={activeSession} />

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::application::intelligence_service::IntelligenceService;
 use crate::application::project_service::ProjectService;
 use crate::application::session_service::SessionService;
 use crate::application::workspace_service::WorkspaceService;
@@ -21,6 +22,8 @@ use crate::infrastructure::adapters::shell::ShellAdapter;
 use crate::infrastructure::discovery::cli_discovery::CliProjectDiscovery;
 use crate::infrastructure::fs::local_fs::LocalFileSystemProvider;
 use crate::infrastructure::git::cli_git::CliGitProvider;
+use crate::infrastructure::integrations::cli_tracker::ConfiguredIssueTrackerProvider;
+use crate::infrastructure::intelligence::local_intelligence::LocalIntelligenceProvider;
 use crate::infrastructure::monitor::sysinfo_monitor::SysinfoMonitor;
 use crate::infrastructure::persistence::sqlite::connection::SqliteDatabase;
 use crate::infrastructure::persistence::sqlite::project_repo::SqliteProjectRepository;
@@ -92,11 +95,22 @@ pub fn run() {
         config.clone(),
     ));
     let workspace_service = Arc::new(WorkspaceService::new(
-        project_repo,
-        session_repo,
+        project_repo.clone(),
+        session_repo.clone(),
         Arc::new(LocalFileSystemProvider::new()),
         Arc::new(CliGitProvider::new()),
         adapters,
+    ));
+    let tracker_creds_path = data_dir.join("tracker_credentials.json");
+    let intelligence_service = Arc::new(IntelligenceService::new(
+        project_repo,
+        session_repo,
+        session_service.clone(),
+        Arc::new(LocalIntelligenceProvider::new()),
+        Arc::new(ConfiguredIssueTrackerProvider::new(
+            config.integrations.clone(),
+            Some(tracker_creds_path),
+        )),
     ));
 
     // Reset any sessions left as `Active` from a previous run or crash.
@@ -108,6 +122,7 @@ pub fn run() {
         project_service,
         session_service,
         workspace_service,
+        intelligence_service,
     };
 
     let app = tauri::Builder::default()
@@ -119,6 +134,7 @@ pub fn run() {
             presentation::commands::discover_projects,
             presentation::commands::detect_installed_agents,
             presentation::commands::pick_directory,
+            presentation::commands::pick_file,
             presentation::commands::add_project,
             presentation::commands::delete_project,
             presentation::commands::list_sessions,
@@ -149,6 +165,17 @@ pub fn run() {
             presentation::commands::git_status,
             presentation::commands::git_checkout,
             presentation::commands::git_create_branch,
+            presentation::commands::list_rules,
+            presentation::commands::toggle_rule,
+            presentation::commands::list_mcp_servers,
+            presentation::commands::toggle_mcp_server,
+            presentation::commands::list_skills,
+            presentation::commands::list_agent_models,
+            presentation::commands::get_tracker_config,
+            presentation::commands::configure_issue_tracker,
+            presentation::commands::list_issues,
+            presentation::commands::open_external_url,
+            presentation::commands::handoff_session,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AgyWarp Tauri application");

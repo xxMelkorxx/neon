@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { createAppStore } from '../../src/application/useAppStore';
-import { AgentType, SessionStatus, SessionTagColor, ThemeId } from '../../src/domain/enums';
+import {
+  AgentType,
+  RightPanelTab,
+  SessionStatus,
+  SessionTagColor,
+  ThemeId,
+} from '../../src/domain/enums';
 import { MockBackendClient } from '../../src/infrastructure/mock_client';
 
 describe('useAppStore', () => {
@@ -78,5 +84,34 @@ describe('useAppStore', () => {
     expect(store.getState().pendingPromptInsert).toBe('@README.md ');
     store.getState().queuePromptInsert(null);
     expect(store.getState().pendingPromptInsert).toBeNull();
+  });
+
+  it('supports right tool panel, rules/mcp toggles, issues, and CLI handoff', async () => {
+    const store = createAppStore(new MockBackendClient());
+    await store.getState().bootstrap();
+
+    store.getState().setRightPanelTab(RightPanelTab.Rules);
+    expect(store.getState().rightPanelTab).toBe(RightPanelTab.Rules);
+
+    await store.getState().refreshIntelligence();
+    expect(store.getState().rules.length).toBeGreaterThan(0);
+    expect(store.getState().mcpServers.length).toBeGreaterThan(0);
+    expect(store.getState().skills.length).toBeGreaterThan(0);
+
+    const firstRule = store.getState().rules[0];
+    await store.getState().toggleRule(firstRule.path, false);
+    expect(store.getState().rules.find((r) => r.path === firstRule.path)?.enabled).toBe(false);
+
+    const firstMcp = store.getState().mcpServers[0];
+    await store.getState().toggleMcpServer(firstMcp.source_path, firstMcp.name, false);
+    expect(store.getState().mcpServers.find((m) => m.name === firstMcp.name)?.enabled).toBe(false);
+
+    await store.getState().refreshIssues();
+    expect(store.getState().issuesResponse?.configured).toBe(false);
+
+    const activeId = store.getState().activeSessionId!;
+    await store.getState().handoffSession(activeId, AgentType.Claude, 'Finish tests');
+    expect(store.getState().activeSessionId).not.toBe(activeId);
+    expect(store.getState().pendingPromptInsert).toContain('Finish tests');
   });
 });

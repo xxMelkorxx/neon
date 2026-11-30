@@ -7,12 +7,20 @@ import {
   DiscoveredProject,
   FileEntry,
   GitStatusSummary,
+  HandoffResult,
+  IssueFilter,
+  IssueListResponse,
+  McpServerItem,
   Project,
   PtyExitEvent,
   PtyOutputEvent,
+  RuleItem,
   Session,
   SessionMetrics,
   SessionSnapshot,
+  SkillItem,
+  TrackerConfigInput,
+  TrackerConfigView,
   UpdateSessionMetaPayload,
 } from '../domain/models';
 import { BackendClient } from '../domain/ports';
@@ -42,6 +50,10 @@ export class TauriBackendClient implements BackendClient {
 
   async pickDirectory(): Promise<string | null> {
     return invoke<string | null>('pick_directory');
+  }
+
+  async pickFile(): Promise<string | null> {
+    return invoke<string | null>('pick_file');
   }
 
   async addProject(name: string, path: string, defaultAgent?: AgentType): Promise<Project> {
@@ -172,6 +184,65 @@ export class TauriBackendClient implements BackendClient {
 
   async gitCreateBranch(projectId: string, branchName: string): Promise<GitStatusSummary> {
     return invoke<GitStatusSummary>('git_create_branch', { projectId, branchName });
+  }
+
+  async listRules(projectId: string, agentType?: AgentType): Promise<RuleItem[]> {
+    return invoke<RuleItem[]>('list_rules', { projectId, agentType: agentType ?? null });
+  }
+
+  async toggleRule(rulePath: string, enabled: boolean): Promise<RuleItem> {
+    return invoke<RuleItem>('toggle_rule', { rulePath, enabled });
+  }
+
+  async listMcpServers(projectId: string, agentType?: AgentType): Promise<McpServerItem[]> {
+    return invoke<McpServerItem[]>('list_mcp_servers', { projectId, agentType: agentType ?? null });
+  }
+
+  async toggleMcpServer(sourcePath: string, serverName: string, enabled: boolean): Promise<void> {
+    await invoke<void>('toggle_mcp_server', { sourcePath, serverName, enabled });
+  }
+
+  async listSkills(projectId: string, agentType?: AgentType): Promise<SkillItem[]> {
+    return invoke<SkillItem[]>('list_skills', { projectId, agentType: agentType ?? null });
+  }
+
+  async listAgentModels(agentType: AgentType): Promise<string[]> {
+    return invoke<string[]>('list_agent_models', { agentType });
+  }
+
+  async getTrackerConfig(projectId: string): Promise<TrackerConfigView> {
+    return invoke<TrackerConfigView>('get_tracker_config', { projectId });
+  }
+
+  async configureIssueTracker(
+    projectId: string,
+    input: TrackerConfigInput,
+  ): Promise<TrackerConfigView> {
+    return invoke<TrackerConfigView>('configure_issue_tracker', { projectId, input });
+  }
+
+  async listIssues(projectId: string, filter?: IssueFilter): Promise<IssueListResponse> {
+    return invoke<IssueListResponse>('list_issues', { projectId, filter: filter ?? null });
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    await invoke<void>('open_external_url', { url });
+  }
+
+  async handoffSession(
+    sourceSessionId: string,
+    targetAgent: AgentType,
+    note?: string,
+    cols?: number,
+    rows?: number,
+  ): Promise<HandoffResult> {
+    return invoke<HandoffResult>('handoff_session', {
+      sourceSessionId,
+      targetAgent,
+      note: note ?? null,
+      cols: cols ?? null,
+      rows: rows ?? null,
+    });
   }
 
   async onPtyOutput(handler: (event: PtyOutputEvent) => void): Promise<() => void> {

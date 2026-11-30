@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { Moon, Play } from 'lucide-react';
+import { Copy, Moon, Play } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
 import { SessionStatus, TERMINAL_THEME_PALETTES, ThemeId } from '../../domain/enums';
@@ -294,6 +294,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const metricsBySession = useAppStore((s) => s.metricsBySession);
   const setTerminalDimensions = useAppStore((s) => s.setTerminalDimensions);
   const wakeSession = useAppStore((s) => s.wakeSession);
+  const showToast = useAppStore((s) => s.showToast);
 
   const outerHostRef = useRef<HTMLDivElement | null>(null);
 
@@ -333,6 +334,19 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
             <>
               <span>·</span>
               <span className="term-cmd-badge">{session.agent_type}</span>
+              <button
+                type="button"
+                className="term-uuid-pill"
+                title="Click to copy session UUID"
+                onClick={() => {
+                  const uuid = session.external_uuid ?? session.id;
+                  if (navigator.clipboard) void navigator.clipboard.writeText(uuid);
+                  showToast(`Copied UUID: ${uuid}`);
+                }}
+              >
+                <span>{session.external_uuid ?? session.id}</span>
+                <Copy size={10} strokeWidth={1.7} />
+              </button>
             </>
           )}
         </div>

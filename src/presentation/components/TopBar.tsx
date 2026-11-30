@@ -43,6 +43,7 @@ export const TopBar: React.FC = () => {
   const pickerActive = useAppStore((s) => s.pickerActive);
   const selectProject = useAppStore((s) => s.selectProject);
   const closeProjectTab = useAppStore((s) => s.closeProjectTab);
+  const reorderProjectTabs = useAppStore((s) => s.reorderProjectTabs);
   const addProject = useAppStore((s) => s.addProject);
   const deleteProject = useAppStore((s) => s.deleteProject);
   const pickDirectory = useAppStore((s) => s.pickDirectory);
@@ -63,8 +64,19 @@ export const TopBar: React.FC = () => {
 
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
   const [purgeCliSessions, setPurgeCliSessions] = useState(true);
+  const [dragTabState, setDragTabState] = useState<{
+    id: string;
+    name: string;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
 
-  const openProjects = projects.filter((p) => openProjectIds.includes(p.id));
+  const projectsById = new Map(projects.map((p) => [p.id, p]));
+  const openProjects = openProjectIds
+    .map((id) => projectsById.get(id))
+    .filter((p): p is Project => Boolean(p));
   const registeredByPath = new Map(projects.map((p) => [p.path, p]));
   const activeGit = activeProjectId ? gitStatusByProject[activeProjectId] : null;
 
@@ -141,8 +153,59 @@ export const TopBar: React.FC = () => {
             <button
               key={p.id}
               type="button"
-              className={`project-tab ${p.id === activeProjectId ? 'active' : ''}`}
-              onClick={() => void selectProject(p.id)}
+              data-project-tab-id={p.id}
+              className={`project-tab ${p.id === activeProjectId ? 'active' : ''} ${
+                dragTabState?.id === p.id ? 'drag-placeholder' : ''
+              }`}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                if ((e.target as HTMLElement).closest('.project-tab-del')) return;
+                e.preventDefault();
+                const tabBtn = e.currentTarget;
+                const rect = tabBtn.getBoundingClientRect();
+                const offsetX = e.clientX - rect.left;
+                const startX = e.clientX;
+                let dragged = false;
+                let lastTargetId: string | null = null;
+
+                const onMove = (ev: MouseEvent) => {
+                  if (!dragged && Math.abs(ev.clientX - startX) < 5) return;
+                  if (!dragged) {
+                    dragged = true;
+                    document.body.classList.add('is-dragging');
+                  }
+                  setDragTabState({
+                    id: p.id,
+                    name: p.name,
+                    left: ev.clientX - offsetX,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                  });
+                  const el = document.elementFromPoint(ev.clientX, rect.top + rect.height / 2) as HTMLElement | null;
+                  const tabEl = el?.closest('[data-project-tab-id]') as HTMLElement | null;
+                  const overId = tabEl?.dataset.projectTabId ?? null;
+                  if (overId && overId !== p.id && overId !== lastTargetId) {
+                    lastTargetId = overId;
+                    reorderProjectTabs(p.id, overId);
+                  } else if (overId === p.id) {
+                    lastTargetId = null;
+                  }
+                };
+
+                const onUp = () => {
+                  window.removeEventListener('mousemove', onMove);
+                  window.removeEventListener('mouseup', onUp);
+                  document.body.classList.remove('is-dragging');
+                  setDragTabState(null);
+                  if (!dragged) {
+                    void selectProject(p.id);
+                  }
+                };
+
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+              }}
             >
               <Folder size={13} strokeWidth={1.7} />
               <span>{p.name}</span>
@@ -159,6 +222,21 @@ export const TopBar: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {dragTabState && (
+          <div
+            className="project-tab active drag-ghost"
+            style={{
+              left: dragTabState.left,
+              top: dragTabState.top,
+              width: dragTabState.width,
+              height: dragTabState.height,
+            }}
+          >
+            <Folder size={13} strokeWidth={1.7} />
+            <span>{dragTabState.name}</span>
+          </div>
+        )}
 
         <button
           type="button"

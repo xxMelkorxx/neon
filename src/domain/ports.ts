@@ -4,12 +4,20 @@ import {
   DiscoveredProject,
   FileEntry,
   GitStatusSummary,
+  HandoffResult,
+  IssueFilter,
+  IssueListResponse,
+  McpServerItem,
   Project,
   PtyExitEvent,
   PtyOutputEvent,
+  RuleItem,
   Session,
   SessionMetrics,
   SessionSnapshot,
+  SkillItem,
+  TrackerConfigInput,
+  TrackerConfigView,
   UpdateSessionMetaPayload,
 } from './models';
 
@@ -23,6 +31,7 @@ export interface BackendClient {
   discoverProjects(): Promise<DiscoveredProject[]>;
   detectInstalledAgents(): Promise<AgentType[]>;
   pickDirectory(): Promise<string | null>;
+  pickFile(): Promise<string | null>;
   addProject(name: string, path: string, defaultAgent?: AgentType): Promise<Project>;
   deleteProject(projectId: string, purgeCliSessions: boolean): Promise<void>;
   listSessions(projectId: string): Promise<Session[]>;
@@ -59,6 +68,23 @@ export interface BackendClient {
   gitStatus(projectId: string): Promise<GitStatusSummary>;
   gitCheckout(projectId: string, branchName: string): Promise<GitStatusSummary>;
   gitCreateBranch(projectId: string, branchName: string): Promise<GitStatusSummary>;
+  listRules(projectId: string, agentType?: AgentType): Promise<RuleItem[]>;
+  toggleRule(rulePath: string, enabled: boolean): Promise<RuleItem>;
+  listMcpServers(projectId: string, agentType?: AgentType): Promise<McpServerItem[]>;
+  toggleMcpServer(sourcePath: string, serverName: string, enabled: boolean): Promise<void>;
+  listSkills(projectId: string, agentType?: AgentType): Promise<SkillItem[]>;
+  listAgentModels(agentType: AgentType): Promise<string[]>;
+  getTrackerConfig(projectId: string): Promise<TrackerConfigView>;
+  configureIssueTracker(projectId: string, input: TrackerConfigInput): Promise<TrackerConfigView>;
+  listIssues(projectId: string, filter?: IssueFilter): Promise<IssueListResponse>;
+  openExternalUrl(url: string): Promise<void>;
+  handoffSession(
+    sourceSessionId: string,
+    targetAgent: AgentType,
+    note?: string,
+    cols?: number,
+    rows?: number,
+  ): Promise<HandoffResult>;
   onPtyOutput(handler: (event: PtyOutputEvent) => void): Promise<() => void>;
   onPtyExit(handler: (event: PtyExitEvent) => void): Promise<() => void>;
 }

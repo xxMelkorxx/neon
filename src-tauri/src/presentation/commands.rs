@@ -7,8 +7,9 @@ use tauri_plugin_dialog::DialogExt;
 use crate::config::schema::AppConfig;
 use crate::domain::enums::AgentType;
 use crate::domain::models::{
-    DiscoveredProject, FileEntry, GitStatusSummary, Project, Session, SessionMetrics,
-    SessionSnapshot,
+    DiscoveredProject, FileEntry, GitStatusSummary, HandoffResult, IssueFilter, IssueListResponse,
+    McpServerItem, Project, RuleItem, Session, SessionMetrics, SessionSnapshot, SkillItem,
+    TrackerConfigInput, TrackerConfigView,
 };
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback};
 use crate::presentation::dto::{
@@ -95,12 +96,38 @@ pub fn discover_projects(state: State<'_, AppState>) -> Result<Vec<DiscoveredPro
 /// # Returns
 /// Selected directory path string, or `None` if cancelled.
 #[tauri::command]
-pub fn pick_directory(app: AppHandle) -> Option<String> {
-    app.dialog()
-        .file()
-        .blocking_pick_folder()
-        .and_then(|fp| fp.into_path().ok())
-        .map(|p| p.to_string_lossy().into_owned())
+pub async fn pick_directory(app: AppHandle) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .blocking_pick_folder()
+            .and_then(|fp| fp.into_path().ok())
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Opens a native OS file picker dialog off the main thread and returns the selected file path.
+///
+/// # Args
+/// * `app` - Tauri application handle.
+///
+/// # Returns
+/// Selected file path string, or `None` if cancelled.
+#[tauri::command]
+pub async fn pick_file(app: AppHandle) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .blocking_pick_file()
+            .and_then(|fp| fp.into_path().ok())
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Registers a new workspace project.
@@ -838,5 +865,286 @@ pub fn git_create_branch(
     state
         .workspace_service
         .git_create_branch(&project_id, &branch_name)
+        .map_err(|e| e.to_string())
+}
+
+/// Lists project and global rule/memory files with estimated token overhead.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+///
+/// # Returns
+/// List of `RuleItem` entries.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn list_rules(
+    state: State<'_, AppState>,
+    project_id: String,
+    agent_type: Option<AgentType>,
+) -> Result<Vec<RuleItem>, String> {
+    state
+        .intelligence_service
+        .list_rules(&project_id, agent_type)
+        .map_err(|e| e.to_string())
+}
+
+/// Enables or disables a rule file non-destructively.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `rule_path` - Absolute path to the rule file.
+/// * `enabled` - Desired enabled state.
+///
+/// # Returns
+/// Updated `RuleItem`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn toggle_rule(
+    state: State<'_, AppState>,
+    rule_path: String,
+    enabled: bool,
+) -> Result<RuleItem, String> {
+    state
+        .intelligence_service
+        .toggle_rule(&rule_path, enabled)
+        .map_err(|e| e.to_string())
+}
+
+/// Lists MCP servers discovered for a project and global CLI configs.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+///
+/// # Returns
+/// List of `McpServerItem` entries.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn list_mcp_servers(
+    state: State<'_, AppState>,
+    project_id: String,
+    agent_type: Option<AgentType>,
+) -> Result<Vec<McpServerItem>, String> {
+    state
+        .intelligence_service
+        .list_mcp_servers(&project_id, agent_type)
+        .map_err(|e| e.to_string())
+}
+
+/// Enables or disables a named MCP server in its JSON config.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `source_path` - Path to the MCP config file.
+/// * `server_name` - Server key name.
+/// * `enabled` - Desired enabled state.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn toggle_mcp_server(
+    state: State<'_, AppState>,
+    source_path: String,
+    server_name: String,
+    enabled: bool,
+) -> Result<(), String> {
+    state
+        .intelligence_service
+        .toggle_mcp_server(&source_path, &server_name, enabled)
+        .map_err(|e| e.to_string())
+}
+
+/// Lists skills discovered in project and global skill folders.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+///
+/// # Returns
+/// List of `SkillItem` entries.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn list_skills(
+    state: State<'_, AppState>,
+    project_id: String,
+    agent_type: Option<AgentType>,
+) -> Result<Vec<SkillItem>, String> {
+    state
+        .intelligence_service
+        .list_skills(&project_id, agent_type)
+        .map_err(|e| e.to_string())
+}
+
+/// Queries available models dynamically from the installed CLI runtime (runs off the UI thread).
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `agent_type` - Target CLI agent runtime.
+///
+/// # Returns
+/// Ordered list of model display names.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub async fn list_agent_models(
+    state: State<'_, AppState>,
+    agent_type: AgentType,
+) -> Result<Vec<String>, String> {
+    let service = Arc::clone(&state.intelligence_service);
+    tauri::async_runtime::spawn_blocking(move || service.list_agent_models(agent_type))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Returns sanitized external issue tracker configuration for a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+///
+/// # Returns
+/// `TrackerConfigView`.
+#[tauri::command]
+pub fn get_tracker_config(state: State<'_, AppState>, project_id: String) -> TrackerConfigView {
+    state.intelligence_service.get_tracker_config(&project_id)
+}
+
+/// Updates and persists external issue tracker connection settings for a project.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+/// * `input` - Tracker configuration payload.
+///
+/// # Returns
+/// Updated `TrackerConfigView`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn configure_issue_tracker(
+    state: State<'_, AppState>,
+    project_id: String,
+    input: TrackerConfigInput,
+) -> Result<TrackerConfigView, String> {
+    state
+        .intelligence_service
+        .configure_issue_tracker(&project_id, input)
+        .map_err(|e| e.to_string())
+}
+
+/// Lists issues from the configured external tracker for a project (runs off the UI thread).
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Registered project identifier.
+/// * `filter` - Optional search, assignee, issue type, release, and epic filter criteria.
+///
+/// # Returns
+/// `IssueListResponse`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub async fn list_issues(
+    state: State<'_, AppState>,
+    project_id: String,
+    filter: Option<IssueFilter>,
+) -> Result<IssueListResponse, String> {
+    let service = Arc::clone(&state.intelligence_service);
+    let effective = filter.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || service.list_issues(&project_id, &effective))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Opens an external HTTP/HTTPS URL in the host operating system's default browser.
+///
+/// # Args
+/// * `url` - Target URL (`http://` or `https://`).
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string if the URL scheme is unsupported or the browser command fails.
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("Only http:// and https:// URLs can be opened externally".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(trimmed).status();
+
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "start", "", trimmed])
+        .status();
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = std::process::Command::new("xdg-open").arg(trimmed).status();
+
+    let status = status.map_err(|e| format!("Failed to open browser: {e}"))?;
+    if !status.success() {
+        return Err("Browser launch command exited with non-zero status".to_string());
+    }
+    Ok(())
+}
+
+/// Hands off a session to a newly spawned session using another CLI agent.
+///
+/// # Args
+/// * `app` - Tauri app handle for PTY event emission.
+/// * `state` - Managed `AppState`.
+/// * `source_session_id` - Source session identifier.
+/// * `target_agent` - Destination CLI agent.
+/// * `note` - Optional focus note.
+/// * `cols` - Terminal columns.
+/// * `rows` - Terminal rows.
+///
+/// # Returns
+/// `HandoffResult`.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn handoff_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source_session_id: String,
+    target_agent: AgentType,
+    note: Option<String>,
+    cols: Option<u16>,
+    rows: Option<u16>,
+) -> Result<HandoffResult, String> {
+    let (on_output, on_exit) = build_callbacks(app);
+    state
+        .intelligence_service
+        .handoff_session(
+            &source_session_id,
+            target_agent,
+            note.as_deref(),
+            cols.unwrap_or(120),
+            rows.unwrap_or(32),
+            on_output,
+            on_exit,
+        )
         .map_err(|e| e.to_string())
 }

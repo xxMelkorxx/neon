@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::enums::{AgentMode, AgentType, EffortLevel, ThemeId};
+use crate::domain::enums::{AgentMode, AgentType, EffortLevel, IssueTrackerKind, ThemeId};
 use crate::domain::errors::DomainError;
 
 const DEFAULT_FONT_FAMILY: &str = "JetBrains Mono, SF Mono, Menlo, Monaco, Consolas, monospace";
@@ -21,6 +21,7 @@ pub struct AppConfig {
     pub terminal: TerminalSection,
     pub sessions: SessionsSection,
     pub agents: HashMap<AgentType, AgentProfileConfig>,
+    pub integrations: IntegrationsSection,
 }
 
 impl AppConfig {
@@ -122,6 +123,29 @@ impl Default for SessionsSection {
             auto_sleep_minutes: DEFAULT_AUTO_SLEEP_MINUTES,
             idle_check_interval_sec: DEFAULT_IDLE_CHECK_INTERVAL_SEC,
             snapshot_max_bytes: DEFAULT_SNAPSHOT_MAX_BYTES,
+        }
+    }
+}
+
+/// External tracker and third-party integration settings loaded from `config.yaml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IntegrationsSection {
+    pub tracker_kind: IssueTrackerKind,
+    pub base_url: String,
+    pub project_key: String,
+    pub api_token_env: String,
+    pub email_env: String,
+}
+
+impl Default for IntegrationsSection {
+    fn default() -> Self {
+        Self {
+            tracker_kind: IssueTrackerKind::None,
+            base_url: String::new(),
+            project_key: String::new(),
+            api_token_env: "AGYWARP_TRACKER_TOKEN".to_string(),
+            email_env: "AGYWARP_TRACKER_EMAIL".to_string(),
         }
     }
 }
