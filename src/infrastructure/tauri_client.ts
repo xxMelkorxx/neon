@@ -82,6 +82,14 @@ export class TauriBackendClient implements BackendClient {
     });
   }
 
+  async openQuickTerminal(projectId: string, cols: number, rows: number): Promise<string> {
+    return invoke<string>('open_quick_terminal', { projectId, cols, rows });
+  }
+
+  async closeQuickTerminal(projectId: string): Promise<void> {
+    await invoke<void>('close_quick_terminal', { projectId });
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     await invoke<void>('delete_session', { sessionId });
   }

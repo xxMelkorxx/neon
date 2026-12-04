@@ -212,23 +212,31 @@ export const RightToolPanel: React.FC<RightToolPanelProps> = ({ width, project, 
     }
   };
 
+  const isAuthBlocked = Boolean(
+    issuesError &&
+      /401|403|captcha|unauthorized|authentication denied/i.test(issuesError),
+  );
+
   useEffect(() => {
-    if (!rightPanelTab || !project) return;
+    if (rightPanelTab !== RightPanelTab.Tasks || !project) return;
     setEditingTracker(false);
-    if (rightPanelTab === RightPanelTab.Tasks) {
-      void refreshTrackerConfig(project.id);
+    void refreshTrackerConfig(project.id);
+    if (!isAuthBlocked) {
       void refreshIssues(undefined, project.id);
-    } else if (rightPanelTab !== RightPanelTab.Settings) {
-      void refreshIntelligence(project.id, session?.agent_type);
     }
-  }, [
-    rightPanelTab,
-    project?.id,
-    session?.agent_type,
-    refreshIntelligence,
-    refreshTrackerConfig,
-    refreshIssues,
-  ]);
+  }, [rightPanelTab, project?.id, refreshTrackerConfig, refreshIssues]);
+
+  useEffect(() => {
+    if (
+      !rightPanelTab ||
+      !project ||
+      rightPanelTab === RightPanelTab.Tasks ||
+      rightPanelTab === RightPanelTab.Settings
+    ) {
+      return;
+    }
+    void refreshIntelligence(project.id, session?.agent_type);
+  }, [rightPanelTab, project?.id, session?.agent_type, refreshIntelligence]);
 
   const activeRulesTokens = useMemo(
     () => rules.filter((r) => r.enabled).reduce((acc, r) => acc + r.estimated_tokens, 0),

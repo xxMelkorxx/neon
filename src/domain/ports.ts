@@ -42,6 +42,8 @@ export interface BackendClient {
     cols: number,
     rows: number,
   ): Promise<Session>;
+  openQuickTerminal(projectId: string, cols: number, rows: number): Promise<string>;
+  closeQuickTerminal(projectId: string): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
   deleteEmptySessions(projectId: string): Promise<number>;
   sleepSession(sessionId: string, scrollbackText: string): Promise<Session>;

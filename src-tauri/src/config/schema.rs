@@ -9,7 +9,8 @@ const DEFAULT_FONT_FAMILY: &str = "JetBrains Mono, SF Mono, Menlo, Monaco, Conso
 const DEFAULT_FONT_SIZE: u16 = 13;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
 const DEFAULT_RESIZE_DEBOUNCE_MS: u64 = 40;
-const DEFAULT_AUTO_SLEEP_MINUTES: u64 = 20;
+const DEFAULT_AUTO_SLEEP_ENABLED: bool = false;
+const DEFAULT_AUTO_SLEEP_MINUTES: u64 = 60;
 const DEFAULT_IDLE_CHECK_INTERVAL_SEC: u64 = 30;
 const DEFAULT_SNAPSHOT_MAX_BYTES: usize = 131_072;
 
@@ -111,6 +112,7 @@ impl Default for TerminalSection {
 #[serde(default)]
 pub struct SessionsSection {
     pub default_agent: AgentType,
+    pub auto_sleep_enabled: bool,
     pub auto_sleep_minutes: u64,
     pub idle_check_interval_sec: u64,
     pub snapshot_max_bytes: usize,
@@ -120,6 +122,7 @@ impl Default for SessionsSection {
     fn default() -> Self {
         Self {
             default_agent: AgentType::Agy,
+            auto_sleep_enabled: DEFAULT_AUTO_SLEEP_ENABLED,
             auto_sleep_minutes: DEFAULT_AUTO_SLEEP_MINUTES,
             idle_check_interval_sec: DEFAULT_IDLE_CHECK_INTERVAL_SEC,
             snapshot_max_bytes: DEFAULT_SNAPSHOT_MAX_BYTES,

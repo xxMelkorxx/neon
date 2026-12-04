@@ -2,14 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { FileText, X } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { normalizeJiraAndMarkdown } from '../../utils/markdown';
+import {
+  isMarkdownTableSeparator,
+  normalizeJiraAndMarkdown,
+  parseMarkdownTableAlignments,
+  parseMarkdownTableRow,
+} from '../../utils/markdown';
 
 interface FilePreviewPaneProps {
   width: number;
 }
 
 const INLINE_TOKEN_RE =
-  /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s<>)]+)/g;
+  /(<br\s*\/?>|`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s<>)]+)/gi;
 
 function renderInlineMarkdown(
   text: string,
@@ -18,6 +23,9 @@ function renderInlineMarkdown(
   const parts = text.split(INLINE_TOKEN_RE);
   return parts.map((part, idx) => {
     if (!part) return null;
+    if (/^<br\s*\/?>$/i.test(part)) {
+      return <br key={idx} />;
+    }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code key={idx} className="preview-inline-code">
@@ -31,6 +39,16 @@ function renderInlineMarkdown(
           {renderInlineMarkdown(part.slice(2, -2), onOpenUrl)}
         </strong>
       );
+    }
+    if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) {
+      return (
+        <del key={idx} style={{ opacity: 0.7 }}>
+          {renderInlineMarkdown(part.slice(2, -2), onOpenUrl)}
+        </del>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={idx}>{renderInlineMarkdown(part.slice(1, -1), onOpenUrl)}</em>;
     }
     const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
     if (linkMatch) {
@@ -74,11 +92,14 @@ function renderMarkdownBlocks(
   let inCode = false;
   let codeLines: string[] = [];
 
-  lines.forEach((line, idx) => {
-    if (line.trim().startsWith('```')) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith('```')) {
       if (inCode) {
         nodes.push(
-          <pre key={`code-${idx}`} className="preview-code-block">
+          <pre key={`code-${i}`} className="preview-code-block">
             {codeLines.join('\n')}
           </pre>,
         );
@@ -87,41 +108,108 @@ function renderMarkdownBlocks(
       } else {
         inCode = true;
       }
-      return;
+      continue;
     }
 
     if (inCode) {
       codeLines.push(line);
-      return;
+      continue;
     }
 
-    const trimmed = line.trim();
-    if (line.startsWith('# ')) {
-      nodes.push(<h1 key={idx}>{renderInlineMarkdown(line.slice(2), onOpenUrl)}</h1>);
+    // GFM pipe table: header row followed by delimiter row (`|---|---|`).
+    if (
+      trimmed.includes('|') &&
+      i + 1 < lines.length &&
+      isMarkdownTableSeparator(lines[i + 1])
+    ) {
+      const headers = parseMarkdownTableRow(line);
+      const alignments = parseMarkdownTableAlignments(lines[i + 1]);
+      const bodyRows: string[][] = [];
+      let j = i + 2;
+      while (j < lines.length) {
+        const rowLine = lines[j].trim();
+        if (!rowLine || !rowLine.includes('|')) break;
+        bodyRows.push(parseMarkdownTableRow(lines[j]));
+        j += 1;
+      }
+
+      nodes.push(
+        <div key={`tbl-${i}`} className="preview-table-wrap">
+          <table className="preview-table">
+            <thead>
+              <tr>
+                {headers.map((cell, cIdx) => (
+                  <th key={cIdx} style={{ textAlign: alignments[cIdx] ?? 'left' }}>
+                    {renderInlineMarkdown(cell, onOpenUrl)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {bodyRows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {headers.map((_, cIdx) => (
+                    <td key={cIdx} style={{ textAlign: alignments[cIdx] ?? 'left' }}>
+                      {renderInlineMarkdown(row[cIdx] ?? '', onOpenUrl)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      i = j - 1;
+      continue;
+    }
+
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      nodes.push(<hr key={i} className="preview-hr" />);
+    } else if (line.startsWith('# ')) {
+      nodes.push(<h1 key={i}>{renderInlineMarkdown(line.slice(2), onOpenUrl)}</h1>);
     } else if (line.startsWith('## ')) {
-      nodes.push(<h2 key={idx}>{renderInlineMarkdown(line.slice(3), onOpenUrl)}</h2>);
+      nodes.push(<h2 key={i}>{renderInlineMarkdown(line.slice(3), onOpenUrl)}</h2>);
     } else if (line.startsWith('### ')) {
-      nodes.push(<h3 key={idx}>{renderInlineMarkdown(line.slice(4), onOpenUrl)}</h3>);
-    } else if (line.startsWith('#### ')) {
-      nodes.push(<h3 key={idx}>{renderInlineMarkdown(line.slice(5), onOpenUrl)}</h3>);
+      nodes.push(<h3 key={i}>{renderInlineMarkdown(line.slice(4), onOpenUrl)}</h3>);
+    } else if (/^#{4,6}\s+/.test(line)) {
+      nodes.push(<h3 key={i}>{renderInlineMarkdown(line.replace(/^#{4,6}\s+/, ''), onOpenUrl)}</h3>);
     } else if (trimmed.startsWith('> ')) {
       nodes.push(
-        <blockquote key={idx} className="preview-quote">
+        <blockquote key={i} className="preview-quote">
           {renderInlineMarkdown(trimmed.slice(2), onOpenUrl)}
         </blockquote>,
+      );
+    } else if (/^\s*[-*]\s+\[([ xX])\]\s+/.test(line)) {
+      const indent = line.search(/\S/);
+      const checked = /^\s*[-*]\s+\[[xX]\]\s+/.test(line);
+      const body = line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '');
+      nodes.push(
+        <div key={i} className="preview-li" style={{ paddingLeft: 8 + Math.min(indent, 6) * 6 }}>
+          {checked ? '☑ ' : '☐ '}
+          {renderInlineMarkdown(body, onOpenUrl)}
+        </div>,
       );
     } else if (/^\s*[-*]\s+/.test(line)) {
       const indent = line.search(/\S/);
       const body = line.replace(/^\s*[-*]\s+/, '');
       nodes.push(
-        <div key={idx} className="preview-li" style={{ paddingLeft: 8 + Math.min(indent, 6) * 6 }}>
+        <div key={i} className="preview-li" style={{ paddingLeft: 8 + Math.min(indent, 6) * 6 }}>
           • {renderInlineMarkdown(body, onOpenUrl)}
         </div>,
       );
+    } else if (/^\s*\d+\.\s+/.test(line)) {
+      const indent = line.search(/\S/);
+      const numMatch = line.match(/^\s*(\d+\.)\s+(.*)$/);
+      nodes.push(
+        <div key={i} className="preview-li" style={{ paddingLeft: 8 + Math.min(indent, 6) * 6 }}>
+          {numMatch ? `${numMatch[1]} ` : ''}
+          {renderInlineMarkdown(numMatch ? numMatch[2] : trimmed, onOpenUrl)}
+        </div>,
+      );
     } else if (trimmed.length > 0) {
-      nodes.push(<p key={idx}>{renderInlineMarkdown(line, onOpenUrl)}</p>);
+      nodes.push(<p key={i}>{renderInlineMarkdown(line, onOpenUrl)}</p>);
     }
-  });
+  }
 
   if (inCode && codeLines.length > 0) {
     nodes.push(

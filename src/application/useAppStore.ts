@@ -39,6 +39,7 @@ const UI_PREFS_STORAGE_KEY = 'neon_ui_prefs_v1';
 interface PersistedUiPrefs {
   openProjectIds?: string[];
   activeProjectId?: string | null;
+  activeSessionByProject?: Record<string, string>;
   sessionOrderByProject?: Record<string, string[]>;
   theme?: ThemeId;
   terminalFontFamily?: string;
@@ -46,6 +47,7 @@ interface PersistedUiPrefs {
   terminalLineHeight?: number;
   cursorStyle?: CursorStyle;
   cursorBlink?: boolean;
+  autoSleepEnabled?: boolean;
 }
 
 function loadUiPrefs(): PersistedUiPrefs {
@@ -80,6 +82,7 @@ export interface AppStoreState {
   metricsBySession: Record<string, SessionMetrics>;
   activeProjectId: string | null;
   activeSessionId: string | null;
+  activeSessionByProject: Record<string, string>;
   theme: ThemeId;
   terminalFontFamily: string;
   terminalFontSize: number;
@@ -89,10 +92,13 @@ export interface AppStoreState {
   terminalCols: number;
   terminalRows: number;
   copyOnSelect: boolean;
+  autoSleepEnabled: boolean;
   promptBarOpen: boolean;
   sessionsPanelOpen: boolean;
   explorerPanelOpen: boolean;
   gitDrawerOpen: boolean;
+  quickTerminalOpen: boolean;
+  quickTerminalProjectIds: string[];
   rightPanelTab: RightPanelTab | null;
   rules: RuleItem[];
   mcpServers: McpServerItem[];
@@ -137,10 +143,14 @@ export interface AppStoreState {
   ) => void;
   setTerminalDimensions: (cols: number, rows: number) => void;
   toggleCopyOnSelect: () => void;
+  toggleAutoSleep: () => void;
   togglePromptBar: () => void;
   toggleSessionsPanel: () => void;
   toggleExplorerPanel: () => void;
   toggleGitDrawer: () => void;
+  toggleQuickTerminal: () => Promise<void>;
+  closeQuickTerminal: (projectId: string) => Promise<void>;
+  markQuickTerminalExited: (projectId: string) => void;
   refreshGitStatus: (projectId?: string) => Promise<void>;
   checkoutBranch: (branchName: string) => Promise<void>;
   createBranch: (branchName: string) => Promise<void>;
@@ -182,6 +192,17 @@ function applySavedSessionOrder(sessions: Session[], savedOrder?: string[]): Ses
   });
 }
 
+function resolvePreferredSessionId(
+  sessions: Session[],
+  preferredId?: string | null,
+): string | null {
+  if (preferredId && sessions.some((s) => s.id === preferredId)) {
+    return preferredId;
+  }
+  const firstActive = sessions.find((s) => s.status === SessionStatus.Active);
+  return firstActive?.id ?? sessions[0]?.id ?? null;
+}
+
 /**
  * Creates a Zustand application store bound to the provided `BackendClient` port.
  *
@@ -201,6 +222,7 @@ export function createAppStore(initialClient?: BackendClient) {
     metricsBySession: {},
     activeProjectId: null,
     activeSessionId: null,
+    activeSessionByProject: {},
     theme: ThemeId.NeonTeal,
     terminalFontFamily: '"JetBrains Mono", "SF Mono", Menlo, monospace',
     terminalFontSize: 13,
@@ -210,10 +232,13 @@ export function createAppStore(initialClient?: BackendClient) {
     terminalCols: DEFAULT_COLS,
     terminalRows: DEFAULT_ROWS,
     copyOnSelect: true,
+    autoSleepEnabled: false,
     promptBarOpen: true,
     sessionsPanelOpen: true,
     explorerPanelOpen: true,
     gitDrawerOpen: false,
+    quickTerminalOpen: false,
+    quickTerminalProjectIds: [],
     rightPanelTab: null,
     rules: [],
     mcpServers: [],
@@ -250,6 +275,7 @@ export function createAppStore(initialClient?: BackendClient) {
         config,
         projects,
         openProjectIds: restoredOpenIds,
+        activeSessionByProject: prefs.activeSessionByProject ?? {},
         discoveredProjects,
         installedAgents,
         theme: prefs.theme ?? config.app.theme,
@@ -259,6 +285,7 @@ export function createAppStore(initialClient?: BackendClient) {
         cursorStyle: prefs.cursorStyle ?? CursorStyle.Bar,
         cursorBlink: prefs.cursorBlink ?? true,
         copyOnSelect: config.terminal.copy_on_select,
+        autoSleepEnabled: prefs.autoSleepEnabled ?? config.sessions.auto_sleep_enabled ?? false,
       });
 
       if (restoredOpenIds.length > 0) {
@@ -272,36 +299,89 @@ export function createAppStore(initialClient?: BackendClient) {
 
     selectProject: async (projectId) => {
       const { client } = get();
-      const [rawSessions, metrics, git] = await Promise.all([
-        client.listSessions(projectId),
-        client.getRuntimeMetrics(projectId),
-        client.gitStatus(projectId).catch(() => null),
-      ]);
-      const savedOrder = loadUiPrefs().sessionOrderByProject?.[projectId];
-      const sessions = applySavedSessionOrder(rawSessions, savedOrder);
+      const prefs = loadUiPrefs();
 
+      // Switch tabs immediately using cached sessions so switching projects never blocks the UI.
       set((state) => {
         const nextOpen = state.openProjectIds.includes(projectId)
           ? state.openProjectIds
           : [...state.openProjectIds, projectId];
+        const cachedSessions = state.sessionsByProject[projectId] ?? [];
+        const savedSessionId =
+          state.activeSessionByProject[projectId] ?? prefs.activeSessionByProject?.[projectId];
+        const nextActiveSessionId = resolvePreferredSessionId(cachedSessions, savedSessionId);
         saveUiPrefs({ openProjectIds: nextOpen, activeProjectId: projectId });
         return {
           activeProjectId: projectId,
           openProjectIds: nextOpen,
-          sessionsByProject: { ...state.sessionsByProject, [projectId]: sessions },
-          metricsBySession: { ...state.metricsBySession, ...metrics },
-          gitStatusByProject: git
-            ? { ...state.gitStatusByProject, [projectId]: git }
-            : state.gitStatusByProject,
-          activeSessionId: sessions[0]?.id ?? null,
+          activeSessionId: nextActiveSessionId,
           previewFile: null,
         };
       });
 
-      if (sessions[0] && sessions[0].status === SessionStatus.Sleeping) {
-        const snapshot = await client.getSessionSnapshot(sessions[0].id);
+      // Fetch sessions, metrics, and git status independently so slow git/metrics never block session rendering.
+      void client
+        .getRuntimeMetrics(projectId)
+        .then((metrics) => {
+          set((state) => ({
+            metricsBySession: { ...state.metricsBySession, ...metrics },
+          }));
+        })
+        .catch(() => {
+          // Ignore transient metrics errors.
+        });
+
+      void client
+        .gitStatus(projectId)
+        .then((git) => {
+          set((state) => ({
+            gitStatusByProject: { ...state.gitStatusByProject, [projectId]: git },
+          }));
+        })
+        .catch(() => {
+          // Ignore non-git directories.
+        });
+
+      const rawSessions = await client.listSessions(projectId);
+      const savedOrder = loadUiPrefs().sessionOrderByProject?.[projectId];
+      const sessions = applySavedSessionOrder(rawSessions, savedOrder);
+
+      let chosenSessionId: string | null = null;
+      set((state) => {
+        const isStillActiveProject = state.activeProjectId === projectId;
+        const savedSessionId =
+          state.activeSessionByProject[projectId] ?? prefs.activeSessionByProject?.[projectId];
+        const currentValid =
+          isStillActiveProject &&
+          state.activeSessionId &&
+          sessions.some((s) => s.id === state.activeSessionId)
+            ? state.activeSessionId
+            : null;
+        const nextSessionId = currentValid ?? resolvePreferredSessionId(sessions, savedSessionId);
+        chosenSessionId = isStillActiveProject ? nextSessionId : null;
+
+        const nextSessionMap =
+          nextSessionId && state.activeSessionByProject[projectId] !== nextSessionId
+            ? { ...state.activeSessionByProject, [projectId]: nextSessionId }
+            : state.activeSessionByProject;
+        if (nextSessionMap !== state.activeSessionByProject) {
+          saveUiPrefs({ activeSessionByProject: nextSessionMap });
+        }
+
+        return {
+          sessionsByProject: { ...state.sessionsByProject, [projectId]: sessions },
+          activeSessionByProject: nextSessionMap,
+          ...(isStillActiveProject ? { activeSessionId: nextSessionId } : {}),
+        };
+      });
+
+      const chosen = chosenSessionId
+        ? sessions.find((s) => s.id === chosenSessionId) ?? null
+        : null;
+      if (chosen && chosen.status === SessionStatus.Sleeping) {
+        const snapshot = await client.getSessionSnapshot(chosen.id);
         set((state) => ({
-          snapshotsBySession: { ...state.snapshotsBySession, [sessions[0].id]: snapshot },
+          snapshotsBySession: { ...state.snapshotsBySession, [chosen.id]: snapshot },
         }));
       }
     },
@@ -406,7 +486,12 @@ export function createAppStore(initialClient?: BackendClient) {
 
     selectSession: async (sessionId) => {
       const { client, activeProjectId, sessionsByProject } = get();
-      set({ activeSessionId: sessionId });
+      set((state) => {
+        if (!activeProjectId) return { activeSessionId: sessionId };
+        const nextMap = { ...state.activeSessionByProject, [activeProjectId]: sessionId };
+        saveUiPrefs({ activeSessionByProject: nextMap });
+        return { activeSessionId: sessionId, activeSessionByProject: nextMap };
+      });
       if (!activeProjectId) return;
       const session = (sessionsByProject[activeProjectId] ?? []).find((s) => s.id === sessionId);
       if (session?.status === SessionStatus.Sleeping) {
@@ -431,12 +516,15 @@ export function createAppStore(initialClient?: BackendClient) {
       );
       set((state) => {
         const current = state.sessionsByProject[activeProjectId] ?? [];
+        const nextMap = { ...state.activeSessionByProject, [activeProjectId]: created.id };
+        saveUiPrefs({ activeSessionByProject: nextMap });
         return {
           sessionsByProject: {
             ...state.sessionsByProject,
             [activeProjectId]: [created, ...current],
           },
           activeSessionId: created.id,
+          activeSessionByProject: nextMap,
         };
       });
       return created;
@@ -600,13 +688,61 @@ export function createAppStore(initialClient?: BackendClient) {
     },
     setTerminalDimensions: (terminalCols, terminalRows) => set({ terminalCols, terminalRows }),
     toggleCopyOnSelect: () => set((s) => ({ copyOnSelect: !s.copyOnSelect })),
+    toggleAutoSleep: () => {
+      const next = !get().autoSleepEnabled;
+      saveUiPrefs({ autoSleepEnabled: next });
+      set({ autoSleepEnabled: next });
+      const mins = get().config?.sessions.auto_sleep_minutes ?? 60;
+      get().showToast(next ? `Auto-sleep enabled (${mins}m idle)` : 'Auto-sleep disabled');
+    },
     togglePromptBar: () => set((s) => ({ promptBarOpen: !s.promptBarOpen })),
     toggleSessionsPanel: () => set((s) => ({ sessionsPanelOpen: !s.sessionsPanelOpen })),
     toggleExplorerPanel: () => set((s) => ({ explorerPanelOpen: !s.explorerPanelOpen })),
     toggleGitDrawer: () => {
       const next = !get().gitDrawerOpen;
-      set({ gitDrawerOpen: next });
+      set({ gitDrawerOpen: next, ...(next ? { quickTerminalOpen: false } : {}) });
       if (next) void get().refreshGitStatus();
+    },
+    toggleQuickTerminal: async () => {
+      const { quickTerminalOpen, activeProjectId, client, terminalCols, showToast } = get();
+      if (quickTerminalOpen) {
+        set({ quickTerminalOpen: false });
+        return;
+      }
+      if (!activeProjectId) {
+        showToast('Select a project first');
+        return;
+      }
+      try {
+        await client.openQuickTerminal(activeProjectId, terminalCols, 14);
+        set((state) => ({
+          quickTerminalOpen: true,
+          gitDrawerOpen: false,
+          quickTerminalProjectIds: state.quickTerminalProjectIds.includes(activeProjectId)
+            ? state.quickTerminalProjectIds
+            : [...state.quickTerminalProjectIds, activeProjectId],
+        }));
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    closeQuickTerminal: async (projectId) => {
+      const { client, showToast } = get();
+      try {
+        await client.closeQuickTerminal(projectId);
+      } catch (err) {
+        showToast(String(err));
+      }
+      set((state) => ({
+        quickTerminalProjectIds: state.quickTerminalProjectIds.filter((id) => id !== projectId),
+        quickTerminalOpen: state.activeProjectId === projectId ? false : state.quickTerminalOpen,
+      }));
+    },
+    markQuickTerminalExited: (projectId) => {
+      set((state) => ({
+        quickTerminalProjectIds: state.quickTerminalProjectIds.filter((id) => id !== projectId),
+        quickTerminalOpen: state.activeProjectId === projectId ? false : state.quickTerminalOpen,
+      }));
     },
     refreshGitStatus: async (projectId) => {
       const targetId = projectId ?? get().activeProjectId;
@@ -699,13 +835,6 @@ export function createAppStore(initialClient?: BackendClient) {
       set((state) => ({
         rightPanelTab: state.rightPanelTab === tab ? null : tab,
       }));
-      const next = get().rightPanelTab;
-      if (next === RightPanelTab.Tasks) {
-        void get().refreshTrackerConfig();
-        void get().refreshIssues();
-      } else if (next) {
-        void get().refreshIntelligence();
-      }
     },
     refreshIntelligence: async (projectId, agentType) => {
       const state = get();

@@ -68,3 +68,71 @@ export function normalizeJiraAndMarkdown(input: string): string {
 
   return out.join('\n');
 }
+
+/**
+ * Checks whether a Markdown line is a GFM table separator row (e.g. `|---|:---:|---:|`).
+ *
+ * @param line - Candidate Markdown line.
+ * @returns `true` if the line is a valid table delimiter row.
+ */
+export function isMarkdownTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('-')) return false;
+  const stripped = trimmed.replace(/^\|/, '').replace(/\|$/, '');
+  const cells = stripped.split('|');
+  return cells.length >= 1 && cells.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell));
+}
+
+/**
+ * Parses a single GFM table row into cell strings while preserving pipes inside backticks
+ * and escaped `\|` sequences.
+ *
+ * @param line - Raw Markdown table row.
+ * @returns Array of trimmed cell strings.
+ */
+export function parseMarkdownTableRow(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) trimmed = trimmed.slice(0, -1);
+
+  const cells: string[] = [];
+  let current = '';
+  let inCode = false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '\\' && i + 1 < trimmed.length && trimmed[i + 1] === '|') {
+      current += '|';
+      i += 1;
+      continue;
+    }
+    if (ch === '`') {
+      inCode = !inCode;
+      current += ch;
+      continue;
+    }
+    if (ch === '|' && !inCode) {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+/**
+ * Parses column alignments from a GFM table separator row.
+ *
+ * @param line - Valid GFM separator row.
+ * @returns Array of CSS `textAlign` values per column.
+ */
+export function parseMarkdownTableAlignments(line: string): Array<'left' | 'center' | 'right'> {
+  return parseMarkdownTableRow(line).map((cell) => {
+    const starts = cell.startsWith(':');
+    const ends = cell.endsWith(':');
+    if (starts && ends) return 'center';
+    if (ends) return 'right';
+    return 'left';
+  });
+}

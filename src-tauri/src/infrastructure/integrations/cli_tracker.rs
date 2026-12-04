@@ -37,6 +37,7 @@ struct StoredTrackerMap {
 pub struct ConfiguredIssueTrackerProvider {
     fallback_config: IntegrationsSection,
     projects: RwLock<HashMap<String, StoredProjectTracker>>,
+    filter_options_cache: RwLock<HashMap<String, (Vec<String>, Vec<String>)>>,
     credentials_path: Option<PathBuf>,
 }
 
@@ -62,6 +63,7 @@ impl ConfiguredIssueTrackerProvider {
         Self {
             fallback_config,
             projects: RwLock::new(projects),
+            filter_options_cache: RwLock::new(HashMap::new()),
             credentials_path,
         }
     }
@@ -123,11 +125,19 @@ impl ConfiguredIssueTrackerProvider {
             .map_err(|err| DomainError::Integration(format!("Failed to read curl output: {err}")))
     }
 
+    fn escape_curl_config_value(value: &str) -> String {
+        value
+            .trim()
+            .replace(['\r', '\n'], "")
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+    }
+
     fn jira_auth_config(entry: &StoredProjectTracker, base: &str) -> String {
-        let token = entry.api_token.trim().replace('"', "\\\"");
+        let token = Self::escape_curl_config_value(&entry.api_token);
         let is_cloud = base.to_lowercase().contains(".atlassian.net");
         if is_cloud && !entry.email.trim().is_empty() {
-            let mail = entry.email.trim().replace('"', "\\\"");
+            let mail = Self::escape_curl_config_value(&entry.email);
             format!("user = \"{mail}:{token}\"\n")
         } else {
             format!("header = \"Authorization: Bearer {token}\"\n")
@@ -269,6 +279,17 @@ impl ConfiguredIssueTrackerProvider {
         if !output.status.success() {
             let err_body = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let err_std = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let combined_lower = format!("{err_std} {err_body}").to_lowercase();
+            if combined_lower.contains("401")
+                || combined_lower.contains("403")
+                || combined_lower.contains("captcha")
+                || combined_lower.contains("unauthorized")
+            {
+                return Err(DomainError::Integration(
+                    "Jira authentication denied (HTTP 401/403 or CAPTCHA required). Verify your PAT or sign in via browser to clear CAPTCHA before retrying."
+                        .to_string(),
+                ));
+            }
             let detail = if !err_body.is_empty() { err_body } else { err_std };
             return Err(DomainError::Integration(format!(
                 "Jira request failed: {detail}"
@@ -360,7 +381,7 @@ impl ConfiguredIssueTrackerProvider {
 
         let auth_cfg = format!(
             "header = \"Authorization: {}\"\n",
-            token.replace('"', "\\\"")
+            Self::escape_curl_config_value(token)
         );
         let output = Self::run_curl_with_config(
             &auth_cfg,
@@ -626,6 +647,9 @@ impl IssueTrackerProvider for ConfiguredIssueTrackerProvider {
         };
 
         map.insert(project_id.to_string(), entry.clone());
+        if let Ok(mut cache) = self.filter_options_cache.write() {
+            cache.remove(project_id);
+        }
 
         if let Some(ref path) = self.credentials_path {
             if let Some(parent) = path.parent() {
@@ -674,14 +698,25 @@ impl IssueTrackerProvider for ConfiguredIssueTrackerProvider {
     }
 
     fn list_filter_options(&self, project_id: &str) -> (Vec<String>, Vec<String>) {
+        if let Ok(cache) = self.filter_options_cache.read() {
+            if let Some(cached) = cache.get(project_id) {
+                return cached.clone();
+            }
+        }
         let entry = self.resolve_entry(project_id);
         if !Self::is_configured_entry(&entry) {
             return (Vec::new(), Vec::new());
         }
-        match entry.tracker_kind {
+        let fetched = match entry.tracker_kind {
             IssueTrackerKind::Jira => Self::fetch_jira_filter_options(&entry),
             _ => (Vec::new(), Vec::new()),
+        };
+        if !fetched.0.is_empty() || !fetched.1.is_empty() {
+            if let Ok(mut cache) = self.filter_options_cache.write() {
+                cache.insert(project_id.to_string(), fetched.clone());
+            }
         }
+        fetched
     }
 
     fn get_issue(&self, project_id: &str, key: &str) -> Result<TrackerIssue, DomainError> {

@@ -114,7 +114,9 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
   }, [palettePos]);
 
   const sessions = activeProjectId ? (sessionsByProject[activeProjectId] ?? []) : [];
-  const emptySessions = sessions.filter((s) => s.is_empty);
+  const emptySessions = sessions.filter(
+    (s) => s.is_empty && s.status !== SessionStatus.Active,
+  );
 
   // Only display CLI filter chips for agents that actually have sessions in this project.
   const presentAgents = Array.from(new Set(sessions.map((s) => s.agent_type)));
@@ -221,6 +223,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
           const onUp = () => {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('blur', onUp);
             document.body.classList.remove('is-dragging');
             setDragSessionState(null);
             if (!dragged) {
@@ -230,6 +233,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
 
           window.addEventListener('mousemove', onMove);
           window.addEventListener('mouseup', onUp);
+          window.addEventListener('blur', onUp);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -267,7 +271,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
                 in use
               </span>
             )}
-            {s.is_empty && (
+            {!isActive && s.is_empty && (
               <span
                 style={{
                   fontSize: 9.5,

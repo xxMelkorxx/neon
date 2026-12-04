@@ -65,6 +65,9 @@ impl PtyProvider for PortablePtyProvider {
             cmd.arg(arg);
         }
         cmd.cwd(&spec.cwd);
+        if let Ok(path_env) = std::env::var("PATH") {
+            cmd.env("PATH", path_env);
+        }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("LANG", "en_US.UTF-8");

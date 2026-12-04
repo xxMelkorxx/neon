@@ -202,13 +202,14 @@ pub fn delete_project(
 /// # Errors
 /// Returns an error string on failure.
 #[tauri::command]
-pub fn list_sessions(
+pub async fn list_sessions(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<Session>, String> {
-    state
-        .session_service
-        .list_by_project(&project_id)
+    let service = Arc::clone(&state.session_service);
+    tauri::async_runtime::spawn_blocking(move || service.list_by_project(&project_id))
+        .await
+        .map_err(|e| format!("Failed to join list_sessions task: {e}"))?
         .map_err(|e| e.to_string())
 }
 
@@ -283,6 +284,57 @@ pub fn create_session(
             on_output,
             on_exit,
         )
+        .map_err(|e| e.to_string())
+}
+
+/// Opens or reuses a lightweight `zsh` quick terminal for a project.
+///
+/// # Args
+/// * `app` - Tauri application handle for event emission.
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Owning project identifier.
+/// * `cols` - Initial terminal column count.
+/// * `rows` - Initial terminal row count.
+///
+/// # Returns
+/// Synthetic PTY identifier (`quick-term:<project_id>`).
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn open_quick_terminal(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    let (on_output, on_exit) = build_callbacks(app);
+    state
+        .session_service
+        .open_quick_terminal(&project_id, cols, rows, on_output, on_exit)
+        .map_err(|e| e.to_string())
+}
+
+/// Closes a project's lightweight `zsh` quick terminal PTY.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `project_id` - Owning project identifier.
+///
+/// # Returns
+/// Unit on success.
+///
+/// # Errors
+/// Returns an error string on failure.
+#[tauri::command]
+pub fn close_quick_terminal(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<(), String> {
+    state
+        .session_service
+        .close_quick_terminal(&project_id)
         .map_err(|e| e.to_string())
 }
 
@@ -472,13 +524,14 @@ pub fn get_session_snapshot(
 /// # Errors
 /// Returns an error string on failure.
 #[tauri::command]
-pub fn get_runtime_metrics(
+pub async fn get_runtime_metrics(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<HashMap<String, SessionMetrics>, String> {
-    state
-        .session_service
-        .project_metrics(&project_id)
+    let service = Arc::clone(&state.session_service);
+    tauri::async_runtime::spawn_blocking(move || service.project_metrics(&project_id))
+        .await
+        .map_err(|e| format!("Failed to join get_runtime_metrics task: {e}"))?
         .map_err(|e| e.to_string())
 }
 
@@ -815,10 +868,14 @@ pub fn reveal_brain_entry(
 /// # Errors
 /// Returns an error string on failure.
 #[tauri::command]
-pub fn git_status(state: State<'_, AppState>, project_id: String) -> Result<GitStatusSummary, String> {
-    state
-        .workspace_service
-        .git_status(&project_id)
+pub async fn git_status(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<GitStatusSummary, String> {
+    let service = Arc::clone(&state.workspace_service);
+    tauri::async_runtime::spawn_blocking(move || service.git_status(&project_id))
+        .await
+        .map_err(|e| format!("Failed to join git_status task: {e}"))?
         .map_err(|e| e.to_string())
 }
 

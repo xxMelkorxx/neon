@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FolderTree, GitBranch, Terminal as TerminalIcon } from 'lucide-react';
+import { FolderTree, GitBranch, SquareTerminal, Terminal as TerminalIcon } from 'lucide-react';
 
 import { useAppStore } from './application/useAppStore';
 import {
+  QUICK_TERM_PREFIX,
   SESSIONS_PANEL_DEFAULT_WIDTH,
   SESSIONS_PANEL_MAX_WIDTH,
   SESSIONS_PANEL_MIN_WIDTH,
@@ -13,6 +14,7 @@ import { FileExplorerPanel } from './presentation/components/FileExplorerPanel';
 import { FilePreviewPane } from './presentation/components/FilePreviewPane';
 import { GitBottomDrawer } from './presentation/components/GitBottomDrawer';
 import { PromptBar } from './presentation/components/PromptBar';
+import { QuickTerminalDrawer } from './presentation/components/QuickTerminalDrawer';
 import { RightToolPanel } from './presentation/components/RightToolPanel';
 import { RightToolRail } from './presentation/components/RightToolRail';
 import { SessionsPanel } from './presentation/components/SessionsPanel';
@@ -51,6 +53,7 @@ export const App: React.FC = () => {
   const bootstrap = useAppStore((s) => s.bootstrap);
   const refreshMetrics = useAppStore((s) => s.refreshMetrics);
   const sleepSession = useAppStore((s) => s.sleepSession);
+  const autoSleepEnabled = useAppStore((s) => s.autoSleepEnabled);
   const hibernateIdleSessions = useAppStore((s) => s.hibernateIdleSessions);
   const projects = useAppStore((s) => s.projects);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
@@ -59,11 +62,14 @@ export const App: React.FC = () => {
   const sessionsPanelOpen = useAppStore((s) => s.sessionsPanelOpen);
   const explorerPanelOpen = useAppStore((s) => s.explorerPanelOpen);
   const gitDrawerOpen = useAppStore((s) => s.gitDrawerOpen);
+  const quickTerminalOpen = useAppStore((s) => s.quickTerminalOpen);
   const rightPanelTab = useAppStore((s) => s.rightPanelTab);
   const previewFile = useAppStore((s) => s.previewFile);
   const toggleSessionsPanel = useAppStore((s) => s.toggleSessionsPanel);
   const toggleExplorerPanel = useAppStore((s) => s.toggleExplorerPanel);
   const toggleGitDrawer = useAppStore((s) => s.toggleGitDrawer);
+  const toggleQuickTerminal = useAppStore((s) => s.toggleQuickTerminal);
+  const markQuickTerminalExited = useAppStore((s) => s.markQuickTerminalExited);
   const theme = useAppStore((s) => s.theme);
   const toastMessage = useAppStore((s) => s.toastMessage);
   const showToast = useAppStore((s) => s.showToast);
@@ -149,12 +155,13 @@ export const App: React.FC = () => {
   }, [refreshMetrics]);
 
   useEffect(() => {
+    if (!autoSleepEnabled) return;
     const intervalMs = (config?.sessions.idle_check_interval_sec ?? 30) * 1000;
     const id = window.setInterval(() => {
       void hibernateIdleSessions();
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [config?.sessions.idle_check_interval_sec, hibernateIdleSessions]);
+  }, [autoSleepEnabled, config?.sessions.idle_check_interval_sec, hibernateIdleSessions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,6 +169,10 @@ export const App: React.FC = () => {
     void client
       .onPtyExit((ev) => {
         if (cancelled) return;
+        if (ev.session_id.startsWith(QUICK_TERM_PREFIX)) {
+          markQuickTerminalExited(ev.session_id.slice(QUICK_TERM_PREFIX.length));
+          return;
+        }
         const snapshot = captureScrollback(ev.session_id);
         void sleepSession(ev.session_id, snapshot).then(() => {
           showToast('Session exited and hibernated (0 MB RAM)');
@@ -178,7 +189,7 @@ export const App: React.FC = () => {
       cancelled = true;
       if (unlisten) unlisten();
     };
-  }, [client, captureScrollback, sleepSession, showToast]);
+  }, [client, captureScrollback, sleepSession, markQuickTerminalExited, showToast]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -218,6 +229,14 @@ export const App: React.FC = () => {
             <FolderTree size={15} strokeWidth={1.7} />
           </button>
           <div style={{ flex: 1 }} />
+          <button
+            type="button"
+            className={`rail-btn ${quickTerminalOpen ? 'active' : ''}`}
+            onClick={() => void toggleQuickTerminal()}
+            title="Toggle Quick Terminal (zsh)"
+          >
+            <SquareTerminal size={15} strokeWidth={1.7} />
+          </button>
           <button
             type="button"
             className={`rail-btn ${gitDrawerOpen ? 'active' : ''}`}
@@ -296,15 +315,14 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {gitDrawerOpen && (
-            <>
-              <div
-                className={`resizer-h ${activeDrag === 'git' ? 'dragging' : ''}`}
-                onMouseDown={startGitResize}
-              />
-              <GitBottomDrawer height={gitHeight} />
-            </>
+          {(gitDrawerOpen || quickTerminalOpen) && (
+            <div
+              className={`resizer-h ${activeDrag === 'git' ? 'dragging' : ''}`}
+              onMouseDown={startGitResize}
+            />
           )}
+          {gitDrawerOpen && <GitBottomDrawer height={gitHeight} />}
+          <QuickTerminalDrawer height={gitHeight} project={activeProject} />
         </div>
 
         {rightPanelTab && (

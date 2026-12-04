@@ -44,6 +44,7 @@ fn resolve_app_data_dir() -> PathBuf {
 
 /// Initializes dependency-injected state and launches the Tauri v2 desktop application.
 pub fn run() {
+    let _ = crate::utils::path::hydrate_login_shell_path();
     let data_dir = resolve_app_data_dir();
     let config_path = data_dir.join(CONFIG_FILE_NAME);
     let db_path = data_dir.join(DB_FILE_NAME);
@@ -140,6 +141,8 @@ pub fn run() {
             presentation::commands::delete_project,
             presentation::commands::list_sessions,
             presentation::commands::create_session,
+            presentation::commands::open_quick_terminal,
+            presentation::commands::close_quick_terminal,
             presentation::commands::delete_session,
             presentation::commands::delete_empty_sessions,
             presentation::commands::sleep_session,

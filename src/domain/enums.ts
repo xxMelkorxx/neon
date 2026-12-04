@@ -151,6 +151,7 @@ export const THEME_OPTIONS: ReadonlyArray<{ id: ThemeId; label: string }> = [
 ];
 
 export const MAX_SESSION_NAME_LENGTH = 64;
+export const QUICK_TERM_PREFIX = 'quick-term:';
 export const SESSIONS_PANEL_MIN_WIDTH = 200;
 export const SESSIONS_PANEL_MAX_WIDTH = 440;
 export const SESSIONS_PANEL_DEFAULT_WIDTH = 255;

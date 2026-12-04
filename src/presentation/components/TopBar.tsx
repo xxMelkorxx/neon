@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Crosshair,
   Folder,
@@ -72,6 +72,14 @@ export const TopBar: React.FC = () => {
     width: number;
     height: number;
   } | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   const projectsById = new Map(projects.map((p) => [p.id, p]));
   const openProjects = openProjectIds
@@ -157,10 +165,18 @@ export const TopBar: React.FC = () => {
               className={`project-tab ${p.id === activeProjectId ? 'active' : ''} ${
                 dragTabState?.id === p.id ? 'drag-placeholder' : ''
               }`}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('.project-tab-del')) return;
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  return;
+                }
+                void selectProject(p.id);
+              }}
               onMouseDown={(e) => {
                 if (e.button !== 0) return;
                 if ((e.target as HTMLElement).closest('.project-tab-del')) return;
-                e.preventDefault();
+                dragCleanupRef.current?.();
                 const tabBtn = e.currentTarget;
                 const rect = tabBtn.getBoundingClientRect();
                 const offsetX = e.clientX - rect.left;
@@ -169,7 +185,7 @@ export const TopBar: React.FC = () => {
                 let lastTargetId: string | null = null;
 
                 const onMove = (ev: MouseEvent) => {
-                  if (!dragged && Math.abs(ev.clientX - startX) < 5) return;
+                  if (!dragged && Math.abs(ev.clientX - startX) < 8) return;
                   if (!dragged) {
                     dragged = true;
                     document.body.classList.add('is-dragging');
@@ -193,18 +209,25 @@ export const TopBar: React.FC = () => {
                   }
                 };
 
-                const onUp = () => {
+                const finish = () => {
                   window.removeEventListener('mousemove', onMove);
-                  window.removeEventListener('mouseup', onUp);
+                  window.removeEventListener('mouseup', finish);
+                  window.removeEventListener('blur', finish);
+                  dragCleanupRef.current = null;
                   document.body.classList.remove('is-dragging');
                   setDragTabState(null);
-                  if (!dragged) {
-                    void selectProject(p.id);
+                  if (dragged) {
+                    suppressClickRef.current = true;
+                    window.requestAnimationFrame(() => {
+                      suppressClickRef.current = false;
+                    });
                   }
                 };
 
+                dragCleanupRef.current = finish;
                 window.addEventListener('mousemove', onMove);
-                window.addEventListener('mouseup', onUp);
+                window.addEventListener('mouseup', finish);
+                window.addEventListener('blur', finish);
               }}
             >
               <Folder size={13} strokeWidth={1.7} />

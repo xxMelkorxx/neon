@@ -3,6 +3,8 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use rusqlite::{Connection, OpenFlags};
@@ -31,6 +33,7 @@ const MARKER_DIRS: &[(&str, AgentType)] = &[
 ];
 const COMMON_WORKSPACE_ROOTS: &[&str] = &["Documents/MyProjects", "Projects", "Code", "dev"];
 const EMPTY_CHECK_MAX_BYTES: usize = 131_072;
+const SESSION_DISCOVERY_CACHE_TTL: Duration = Duration::from_secs(30);
 
 struct AgySummaryRow {
     conversation_id: String,
@@ -46,6 +49,8 @@ struct AgySummaryRow {
 #[derive(Clone, Default)]
 pub struct CliProjectDiscovery {
     home_override: Option<PathBuf>,
+    sessions_cache: Arc<RwLock<HashMap<String, (Instant, Vec<DiscoveredSession>)>>>,
+    brain_size_cache: Arc<RwLock<HashMap<(String, String), u64>>>,
 }
 
 impl CliProjectDiscovery {
@@ -56,6 +61,8 @@ impl CliProjectDiscovery {
     pub fn new() -> Self {
         Self {
             home_override: None,
+            sessions_cache: Arc::new(RwLock::new(HashMap::new())),
+            brain_size_cache: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -69,6 +76,14 @@ impl CliProjectDiscovery {
     pub fn with_home(home: PathBuf) -> Self {
         Self {
             home_override: Some(home),
+            sessions_cache: Arc::new(RwLock::new(HashMap::new())),
+            brain_size_cache: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+
+    fn invalidate_sessions_cache(&self, project_path: &str) {
+        if let Ok(mut cache) = self.sessions_cache.write() {
+            cache.remove(&normalize_dir_path(project_path));
         }
     }
 
@@ -96,7 +111,21 @@ impl CliProjectDiscovery {
         }
     }
 
-    fn discover_agy_sessions(home: &Path, project_path: &str) -> Vec<DiscoveredSession> {
+    fn cached_brain_size(&self, brain_dir: &Path, uuid: &str, modified_key: &str) -> u64 {
+        let key = (uuid.to_string(), modified_key.to_string());
+        if let Ok(cache) = self.brain_size_cache.read() {
+            if let Some(&bytes) = cache.get(&key) {
+                return bytes;
+            }
+        }
+        let bytes = directory_size_bytes(brain_dir);
+        if let Ok(mut cache) = self.brain_size_cache.write() {
+            cache.insert(key, bytes);
+        }
+        bytes
+    }
+
+    fn discover_agy_sessions(&self, home: &Path, project_path: &str) -> Vec<DiscoveredSession> {
         let target_norm = normalize_dir_path(project_path);
         let agy_root = home.join(AGY_DATA_REL);
         let mut results = Vec::new();
@@ -117,9 +146,12 @@ impl CliProjectDiscovery {
                 .join(format!("{}.db", row.conversation_id));
             let brain_dir = agy_root.join(AGY_BRAIN_DIR).join(&row.conversation_id);
             let db_bytes = fs::metadata(&db_file).map(|m| m.len()).unwrap_or(0);
-            let brain_bytes = directory_size_bytes(&brain_dir);
+            let brain_bytes =
+                self.cached_brain_size(&brain_dir, &row.conversation_id, &row.last_modified_time);
 
-            let is_empty = row.last_user_input_step_index < 0 || row.step_count == 0;
+            let is_empty = (row.last_user_input_step_index < 0 || row.step_count == 0)
+                && row.title.trim().is_empty()
+                && db_bytes < 65_536;
             let title = if row.title.trim().is_empty() {
                 None
             } else {
@@ -217,7 +249,16 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
             return Ok(Vec::new());
         };
 
-        let mut sessions = Self::discover_agy_sessions(&home, project_path);
+        let cache_key = normalize_dir_path(project_path);
+        if let Ok(cache) = self.sessions_cache.read() {
+            if let Some((cached_at, items)) = cache.get(&cache_key) {
+                if cached_at.elapsed() < SESSION_DISCOVERY_CACHE_TTL {
+                    return Ok(items.clone());
+                }
+            }
+        }
+
+        let mut sessions = self.discover_agy_sessions(&home, project_path);
 
         let encoded = encode_hyphen_project_path(project_path);
         for (rel_dir, agent) in ENCODED_PROJECT_STORES {
@@ -231,6 +272,9 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
         }
 
         sessions.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+        if let Ok(mut cache) = self.sessions_cache.write() {
+            cache.insert(cache_key, (Instant::now(), sessions.clone()));
+        }
         Ok(sessions)
     }
 
@@ -249,6 +293,7 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
     }
 
     fn purge_cli_session_dirs(&self, project_path: &str) -> Result<(), DomainError> {
+        self.invalidate_sessions_cache(project_path);
         let Some(home) = self.resolve_home() else {
             return Ok(());
         };
@@ -270,6 +315,7 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
         agent_type: AgentType,
         external_uuid: &str,
     ) -> Result<(), DomainError> {
+        self.invalidate_sessions_cache(project_path);
         if !is_safe_path_segment(external_uuid) {
             return Err(DomainError::Validation(
                 "Invalid external session UUID".to_string(),
@@ -342,10 +388,11 @@ fn read_agy_summary_rows(home: &Path) -> Vec<AgySummaryRow> {
         return Vec::new();
     }
 
+    // Prefer standard read-only open so SQLite sees live WAL commits; fall back to immutable if locked.
     let uri = format!("file:{}?mode=ro&immutable=1", db_path.to_string_lossy());
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
-    let Ok(conn) = Connection::open_with_flags(&uri, flags)
-        .or_else(|_| Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY))
+    let Ok(conn) = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .or_else(|_| Connection::open_with_flags(&uri, flags))
     else {
         return Vec::new();
     };

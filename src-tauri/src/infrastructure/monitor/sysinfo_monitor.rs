@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fs::{OpenOptions, TryLockError};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
@@ -9,10 +10,29 @@ use crate::utils::path::is_safe_path_segment;
 
 const BYTES_PER_MB: u64 = 1024 * 1024;
 const AGY_PRESENCE_REL: &str = ".gemini/antigravity-cli/presence";
+const PROCESS_REFRESH_TTL: Duration = Duration::from_secs(2);
+
+struct MonitorState {
+    system: System,
+    last_refresh: Option<Instant>,
+}
+
+impl MonitorState {
+    fn ensure_fresh(&mut self) {
+        let stale = self
+            .last_refresh
+            .map(|t| t.elapsed() >= PROCESS_REFRESH_TTL)
+            .unwrap_or(true);
+        if stale {
+            self.system.refresh_processes(ProcessesToUpdate::All, true);
+            self.last_refresh = Some(Instant::now());
+        }
+    }
+}
 
 /// `sysinfo` and POSIX file-lock implementation of `ResourceMonitor`.
 pub struct SysinfoMonitor {
-    system: Mutex<System>,
+    state: Mutex<MonitorState>,
 }
 
 impl Default for SysinfoMonitor {
@@ -28,22 +48,25 @@ impl SysinfoMonitor {
     /// Initialized monitor instance.
     pub fn new() -> Self {
         Self {
-            system: Mutex::new(System::new()),
+            state: Mutex::new(MonitorState {
+                system: System::new(),
+                last_refresh: None,
+            }),
         }
     }
 }
 
 impl ResourceMonitor for SysinfoMonitor {
     fn process_tree_memory_mb(&self, pid: u32) -> u64 {
-        let Ok(mut sys) = self.system.lock() else {
+        let Ok(mut guard) = self.state.lock() else {
             return 0;
         };
-        sys.refresh_processes(ProcessesToUpdate::All, true);
+        guard.ensure_fresh();
 
-        let tree = collect_subtree(&sys, Pid::from_u32(pid));
+        let tree = collect_subtree(&guard.system, Pid::from_u32(pid));
         let total_bytes: u64 = tree
             .iter()
-            .filter_map(|p| sys.process(*p))
+            .filter_map(|p| guard.system.process(*p))
             .map(|p| p.memory())
             .sum();
 
@@ -60,16 +83,16 @@ impl ResourceMonitor for SysinfoMonitor {
             return true;
         }
 
-        let Ok(mut sys) = self.system.lock() else {
+        let Ok(mut guard) = self.state.lock() else {
             return false;
         };
-        sys.refresh_processes(ProcessesToUpdate::All, true);
+        guard.ensure_fresh();
 
         let ignored_tree = ignore_pid
-            .map(|p| collect_subtree(&sys, Pid::from_u32(p)))
+            .map(|p| collect_subtree(&guard.system, Pid::from_u32(p)))
             .unwrap_or_default();
 
-        for (pid, proc_info) in sys.processes() {
+        for (pid, proc_info) in guard.system.processes() {
             if ignored_tree.contains(pid) {
                 continue;
             }

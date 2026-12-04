@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { Copy, Moon, Play } from 'lucide-react';
+import { ArrowDown, Copy, Moon, Play } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
 import { SessionStatus, TERMINAL_THEME_PALETTES, ThemeId } from '../../domain/enums';
@@ -22,9 +22,10 @@ interface LiveTerminalInstanceProps {
 }
 
 const RESIZE_DEBOUNCE_MS = 100;
+const BACKGROUND_FLUSH_MS = 150;
 const TERMINAL_LETTER_SPACING = 0;
 
-function buildXtermTheme(themeId: ThemeId) {
+export function buildXtermTheme(themeId: ThemeId) {
   const palette = TERMINAL_THEME_PALETTES[themeId] ?? TERMINAL_THEME_PALETTES[ThemeId.NeonTeal];
   return {
     background: palette.background,
@@ -79,10 +80,14 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   const fitRef = useRef<FitAddon | null>(null);
   const lastSizeRef = useRef<{ cols: number; rows: number }>({ cols: 0, rows: 0 });
   const pinBottomUntilRef = useRef<number>(0);
+  const isAtBottomRef = useRef<boolean>(true);
+  const savedViewportYRef = useRef<number>(0);
+  const flushPendingRef = useRef<(() => void) | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const copyEnabledRef = useRef(copyOnSelect);
   copyEnabledRef.current = copyOnSelect;
+  const [scrolledUp, setScrolledUp] = useState(false);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -115,14 +120,39 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
       return true;
     });
 
+    const getViewportEl = (): HTMLElement | null =>
+      hostRef.current?.querySelector('.xterm-viewport') as HTMLElement | null;
+
+    const updateScrollState = () => {
+      if (!visibleRef.current) return;
+      const buf = term.buffer.active;
+      const viewportEl = getViewportEl();
+      const domScrolledUp = viewportEl
+        ? viewportEl.scrollHeight - viewportEl.clientHeight - viewportEl.scrollTop > 24
+        : false;
+      const bufScrolledUp = buf.baseY > 0 && buf.baseY - buf.viewportY > 2;
+      const atBottom = !domScrolledUp && !bufScrolledUp;
+      isAtBottomRef.current = atBottom;
+      savedViewportYRef.current = buf.viewportY;
+      setScrolledUp(!atBottom);
+    };
+
     const syncSize = () => {
       if (!visibleRef.current || !hostRef.current || hostRef.current.clientWidth === 0) return;
-      const buf = term.buffer.active;
-      const wasAtBottom = buf.baseY === 0 || buf.baseY - buf.viewportY <= 5;
+      const wasAtBottom = isAtBottomRef.current;
       fitAddon.fit();
       if (wasAtBottom) {
-        pinBottomUntilRef.current = Date.now() + 600;
+        pinBottomUntilRef.current = Date.now() + 800;
         term.scrollToBottom();
+        window.requestAnimationFrame(() => {
+          if (termRef.current === term && visibleRef.current && isAtBottomRef.current) {
+            term.scrollToBottom();
+          }
+        });
+        setScrolledUp(false);
+      } else {
+        term.scrollToLine(savedViewportYRef.current);
+        updateScrollState();
       }
       if (term.cols !== lastSizeRef.current.cols || term.rows !== lastSizeRef.current.rows) {
         lastSizeRef.current = { cols: term.cols, rows: term.rows };
@@ -147,6 +177,23 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     const dataDisposable = term.onData((data) => {
       void client.ptyWrite(sessionId, data);
     });
+    const scrollDisposable = term.onScroll(() => {
+      updateScrollState();
+    });
+    const viewportEl = getViewportEl();
+    const onDomScroll = () => {
+      updateScrollState();
+    };
+    viewportEl?.addEventListener('scroll', onDomScroll, { passive: true });
+    const writeParsedDisposable = term.onWriteParsed(() => {
+      if (visibleRef.current && Date.now() < pinBottomUntilRef.current) {
+        term.scrollToBottom();
+        isAtBottomRef.current = true;
+        setScrolledUp(false);
+      } else {
+        updateScrollState();
+      }
+    });
 
     const selectionDisposable = term.onSelectionChange(() => {
       if (!copyEnabledRef.current || !visibleRef.current) return;
@@ -170,14 +217,45 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
 
     let cancelled = false;
     let unlisten: (() => void) | null = null;
+    let pendingChunks: string[] = [];
+    let flushHandle: number | null = null;
+    let flushIsRaf = false;
+
+    const cancelScheduledFlush = () => {
+      if (flushHandle === null) return;
+      if (flushIsRaf) {
+        window.cancelAnimationFrame(flushHandle);
+      } else {
+        window.clearTimeout(flushHandle);
+      }
+      flushHandle = null;
+    };
+
+    const flushPending = () => {
+      cancelScheduledFlush();
+      if (cancelled || pendingChunks.length === 0) return;
+      const batch = pendingChunks.join('');
+      pendingChunks = [];
+      term.write(batch, () => {
+        if (!cancelled && visibleRef.current && Date.now() < pinBottomUntilRef.current) {
+          term.scrollToBottom();
+        }
+      });
+    };
+    flushPendingRef.current = flushPending;
+
     void client
       .onPtyOutput((ev) => {
-        if (!cancelled && ev.session_id === sessionId) {
-          term.write(ev.data, () => {
-            if (!cancelled && Date.now() < pinBottomUntilRef.current) {
-              term.scrollToBottom();
-            }
-          });
+        if (cancelled || ev.session_id !== sessionId) return;
+        pendingChunks.push(ev.data);
+        if (flushHandle === null) {
+          if (visibleRef.current) {
+            flushIsRaf = true;
+            flushHandle = window.requestAnimationFrame(flushPending);
+          } else {
+            flushIsRaf = false;
+            flushHandle = window.setTimeout(flushPending, BACKGROUND_FLUSH_MS);
+          }
         }
       })
       .then((fn) => {
@@ -198,10 +276,16 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
 
     return () => {
       cancelled = true;
+      cancelScheduledFlush();
+      flushPendingRef.current = null;
+      pendingChunks = [];
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timer);
       observer.disconnect();
       dataDisposable.dispose();
+      scrollDisposable.dispose();
+      viewportEl?.removeEventListener('scroll', onDomScroll);
+      writeParsedDisposable.dispose();
       selectionDisposable.dispose();
       registerScrollbackReader(sessionId, null);
       if (unlisten) unlisten();
@@ -211,16 +295,29 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     };
   }, [sessionId, client, config, registerScrollbackReader, showToast]);
 
-  // Refit and focus immediately when switching back to this active session.
+  // Refit, restore scroll position, and focus immediately when switching back to this active session.
   useEffect(() => {
     if (!visible || !termRef.current || !fitRef.current) return;
+    flushPendingRef.current?.();
     const term = termRef.current;
     const fit = fitRef.current;
     const raf = window.requestAnimationFrame(() => {
-      const buf = term.buffer.active;
-      const wasAtBottom = buf.viewportY >= buf.baseY - 1;
+      const wasAtBottom = isAtBottomRef.current;
       fit.fit();
-      if (wasAtBottom) term.scrollToBottom();
+      if (wasAtBottom) {
+        pinBottomUntilRef.current = Date.now() + 800;
+        term.scrollToBottom();
+        window.requestAnimationFrame(() => {
+          if (termRef.current === term && visibleRef.current && isAtBottomRef.current) {
+            term.scrollToBottom();
+          }
+        });
+        setScrolledUp(false);
+      } else {
+        term.scrollToLine(savedViewportYRef.current);
+        const buf = term.buffer.active;
+        setScrolledUp(buf.baseY - buf.viewportY > 2);
+      }
       if (term.cols !== lastSizeRef.current.cols || term.rows !== lastSizeRef.current.rows) {
         lastSizeRef.current = { cols: term.cols, rows: term.rows };
         void client.ptyResize(sessionId, term.cols, term.rows);
@@ -267,15 +364,42 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     client,
   ]);
 
+  const handleScrollToBottom = () => {
+    const term = termRef.current;
+    if (!term) return;
+    isAtBottomRef.current = true;
+    pinBottomUntilRef.current = Date.now() + 300;
+    setScrolledUp(false);
+    term.scrollToBottom();
+    const viewportEl = hostRef.current?.querySelector('.xterm-viewport') as HTMLElement | null;
+    if (viewportEl) {
+      viewportEl.scrollTop = viewportEl.scrollHeight;
+    }
+    term.focus();
+  };
+
   return (
     <div
-      ref={hostRef}
       style={{
         width: '100%',
         height: '100%',
         display: visible ? 'block' : 'none',
+        position: 'relative',
       }}
-    />
+    >
+      <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
+      {visible && scrolledUp && (
+        <button
+          type="button"
+          className="term-scroll-bottom-btn"
+          title="Scroll to bottom"
+          onClick={handleScrollToBottom}
+        >
+          <ArrowDown size={13} strokeWidth={2} />
+          <span>Bottom</span>
+        </button>
+      )}
+    </div>
   );
 };
 

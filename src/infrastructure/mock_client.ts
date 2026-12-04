@@ -106,7 +106,8 @@ export class MockBackendClient implements BackendClient {
       },
       sessions: {
         default_agent: AgentType.Agy,
-        auto_sleep_minutes: 20,
+        auto_sleep_enabled: false,
+        auto_sleep_minutes: 60,
         idle_check_interval_sec: 30,
         snapshot_max_bytes: 131072,
       },
@@ -195,6 +196,16 @@ export class MockBackendClient implements BackendClient {
     this.sessions.unshift(session);
     this.emitOutput(session.id, `[mock ${agentType}] session "${name}" started\r\n`);
     return session;
+  }
+
+  async openQuickTerminal(projectId: string): Promise<string> {
+    const ptyId = `quick-term:${projectId}`;
+    this.emitOutput(ptyId, `[mock zsh] quick terminal ready in ${projectId}\r\n$ `);
+    return ptyId;
+  }
+
+  async closeQuickTerminal(): Promise<void> {
+    // No-op in mock client.
   }
 
   async deleteSession(sessionId: string): Promise<void> {

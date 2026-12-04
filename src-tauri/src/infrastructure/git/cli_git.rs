@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -50,7 +50,53 @@ impl CliGitProvider {
             .unwrap_or(false)
     }
 
-    fn parse_porcelain_statuses(raw: &str) -> HashMap<String, GitFileStatus> {
+    fn insert_ancestor_dirs(path: &str, dirs: &mut HashSet<String>) {
+        let mut cursor = path;
+        while let Some(idx) = cursor.rfind('/') {
+            let parent = &cursor[..idx];
+            if parent.is_empty() || !dirs.insert(parent.to_string()) {
+                break;
+            }
+            cursor = parent;
+        }
+    }
+
+    fn mark_ignored_only_dirs(repo_path: &Path, statuses: &mut HashMap<String, GitFileStatus>) {
+        let mut non_ignored_dirs: HashSet<String> = HashSet::new();
+
+        if let Ok(tracked_raw) = Self::run_git(repo_path, &["ls-files", "-z"]) {
+            for tracked in tracked_raw.split('\0') {
+                if !tracked.is_empty() {
+                    Self::insert_ancestor_dirs(tracked, &mut non_ignored_dirs);
+                }
+            }
+        }
+
+        let mut ignored_paths: Vec<String> = Vec::new();
+        for (path, status) in statuses.iter() {
+            if *status == GitFileStatus::Ignored {
+                ignored_paths.push(path.clone());
+            } else {
+                Self::insert_ancestor_dirs(path, &mut non_ignored_dirs);
+            }
+        }
+
+        for path in ignored_paths {
+            let mut cursor = path.as_str();
+            while let Some(idx) = cursor.rfind('/') {
+                let parent = &cursor[..idx];
+                if parent.is_empty() || non_ignored_dirs.contains(parent) {
+                    break;
+                }
+                statuses
+                    .entry(parent.to_string())
+                    .or_insert(GitFileStatus::Ignored);
+                cursor = parent;
+            }
+        }
+    }
+
+    fn parse_porcelain_statuses(raw: &str, prefix: &str) -> HashMap<String, GitFileStatus> {
         let mut statuses = HashMap::new();
         let mut parts = raw.split('\0');
         while let Some(entry) = parts.next() {
@@ -58,7 +104,14 @@ impl CliGitProvider {
                 continue;
             }
             let code = &entry[0..2];
-            let path = entry[3..].trim_end_matches('/').replace('\\', "/");
+            let raw_path = entry[3..].trim_end_matches('/').replace('\\', "/");
+            let path = if prefix.is_empty() {
+                raw_path
+            } else if let Some(stripped) = raw_path.strip_prefix(prefix) {
+                stripped.to_string()
+            } else {
+                continue;
+            };
             if path.is_empty() {
                 continue;
             }
@@ -162,6 +215,10 @@ impl GitProvider for CliGitProvider {
             })
             .collect();
 
+        let repo_prefix = Self::run_git(repo_path, &["rev-parse", "--show-prefix"])
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         let porcelain_raw = Self::run_git(
             repo_path,
             &[
@@ -173,7 +230,8 @@ impl GitProvider for CliGitProvider {
             ],
         )
         .unwrap_or_default();
-        let file_statuses = Self::parse_porcelain_statuses(&porcelain_raw);
+        let mut file_statuses = Self::parse_porcelain_statuses(&porcelain_raw, &repo_prefix);
+        Self::mark_ignored_only_dirs(repo_path, &mut file_statuses);
 
         Ok(GitStatusSummary {
             is_repo: true,

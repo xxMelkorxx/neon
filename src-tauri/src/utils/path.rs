@@ -1,5 +1,7 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::domain::errors::DomainError;
 
@@ -129,4 +131,73 @@ pub fn truncate_tail_utf8(text: &str, max_bytes: usize) -> String {
         start += 1;
     }
     text[start..].to_string()
+}
+
+/// Hydrates the process `PATH` from the user's login shell and standard developer bin directories.
+///
+/// macOS GUI `.app` bundles launched from Finder/Dock receive only `/usr/bin:/bin:/usr/sbin:/sbin`,
+/// so calling this once at startup ensures CLIs (`agy`, `claude`, `qwen`, `git`, `node`) are discoverable.
+///
+/// # Returns
+/// The merged `PATH` string applied to the current process environment.
+pub fn hydrate_login_shell_path() -> String {
+    let mut ordered: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    let mut push_paths = |raw: &str| {
+        for segment in std::env::split_paths(raw) {
+            let s = segment.to_string_lossy().into_owned();
+            if !s.is_empty() && seen.insert(s.clone()) {
+                ordered.push(s);
+            }
+        }
+    };
+
+    #[cfg(unix)]
+    {
+        let shell = std::env::var("SHELL")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "/bin/zsh".to_string());
+        if let Ok(output) = Command::new(&shell)
+            .args(["-ilc", "printf '%s' \"$PATH\""])
+            .output()
+        {
+            if output.status.success() {
+                let shell_path = String::from_utf8_lossy(&output.stdout);
+                // Guard against noisy shell profiles printing banners before PATH.
+                if let Some(last_line) = shell_path.lines().last() {
+                    push_paths(last_line.trim());
+                }
+            }
+        }
+    }
+
+    if let Ok(current) = std::env::var("PATH") {
+        push_paths(&current);
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        for rel in [".local/bin", ".cargo/bin", ".gemini/antigravity-cli/bin", "bin"] {
+            let candidate = home.join(rel);
+            if candidate.is_dir() {
+                push_paths(&candidate.to_string_lossy());
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        for sys_dir in ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"] {
+            if Path::new(sys_dir).is_dir() {
+                push_paths(sys_dir);
+            }
+        }
+    }
+
+    let joined = std::env::join_paths(&ordered)
+        .map(|os| os.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| ordered.join(":"));
+    std::env::set_var("PATH", &joined);
+    joined
 }

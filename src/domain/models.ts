@@ -24,6 +24,7 @@ export interface AppConfig {
   };
   sessions: {
     default_agent: AgentType;
+    auto_sleep_enabled: boolean;
     auto_sleep_minutes: number;
     idle_check_interval_sec: number;
     snapshot_max_bytes: number;
