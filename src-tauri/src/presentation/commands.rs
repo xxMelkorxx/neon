@@ -512,6 +512,25 @@ pub fn get_session_snapshot(
         .map_err(|e| e.to_string())
 }
 
+/// Checks whether an active `agy` session's proxy differs from the currently running SOCKS5 proxy.
+///
+/// # Args
+/// * `state` - Managed `AppState`.
+/// * `session_id` - Target session identifier.
+///
+/// # Returns
+/// `true` when the session should be restarted to pick up the current proxy.
+#[tauri::command]
+pub async fn check_session_proxy_stale(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<bool, String> {
+    let service = Arc::clone(&state.session_service);
+    tauri::async_runtime::spawn_blocking(move || service.is_session_proxy_stale(&session_id))
+        .await
+        .map_err(|e| format!("Failed to join check_session_proxy_stale task: {e}"))
+}
+
 /// Returns live RAM and disk usage metrics for all sessions of a project.
 ///
 /// # Args

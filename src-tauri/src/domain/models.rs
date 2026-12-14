@@ -65,6 +65,7 @@ pub struct SessionMetrics {
     pub ram_mb: u64,
     pub disk_bytes: u64,
     pub is_open_externally: bool,
+    pub proxy_stale: bool,
 }
 
 /// Provider-agnostic issue representation for external trackers (e.g. Jira, Linear).

@@ -16,6 +16,7 @@ use crate::domain::ports::monitor::ResourceMonitor;
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback, PtyProvider};
 use crate::domain::ports::repository::{ProjectRepository, SessionRepository};
 use crate::utils::path::{is_safe_path_segment, truncate_tail_utf8};
+use crate::utils::proxy::detect_running_socks5h_proxy;
 
 const ATTACHMENTS_DIR_NAME: &str = "neon-attachments";
 const QUICK_TERM_PREFIX: &str = "quick-term:";
@@ -31,6 +32,7 @@ pub struct SessionService {
     config: AppConfig,
     last_activity: Arc<Mutex<HashMap<String, DateTime<Utc>>>>,
     last_input_at: Arc<Mutex<HashMap<String, DateTime<Utc>>>>,
+    session_proxy: Arc<Mutex<HashMap<String, Option<String>>>>,
 }
 
 impl SessionService {
@@ -66,6 +68,16 @@ impl SessionService {
             config,
             last_activity: Arc::new(Mutex::new(HashMap::new())),
             last_input_at: Arc::new(Mutex::new(HashMap::new())),
+            session_proxy: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    fn record_session_proxy(&self, session_id: &str, agent_type: AgentType, proxy: Option<String>) {
+        if agent_type != AgentType::Agy {
+            return;
+        }
+        if let Ok(mut map) = self.session_proxy.lock() {
+            map.insert(session_id.to_string(), proxy);
         }
     }
 
@@ -90,6 +102,9 @@ impl SessionService {
             map.remove(session_id);
         }
         if let Ok(mut map) = self.last_input_at.lock() {
+            map.remove(session_id);
+        }
+        if let Ok(mut map) = self.session_proxy.lock() {
             map.remove(session_id);
         }
     }
@@ -187,6 +202,11 @@ impl SessionService {
             return Err(err);
         }
         self.touch_activity(&saved.id);
+        self.record_session_proxy(
+            &saved.id,
+            agent_type,
+            cmd.env.get("ALL_PROXY").cloned(),
+        );
 
         Ok(saved)
     }
@@ -515,6 +535,11 @@ impl SessionService {
         self.pty_provider
             .spawn(&session.id, &cmd, cols, rows, wrapped_output, on_exit)?;
         self.touch_activity(&session.id);
+        self.record_session_proxy(
+            &session.id,
+            session.agent_type,
+            cmd.env.get("ALL_PROXY").cloned(),
+        );
 
         session.status = SessionStatus::Active;
         session.last_active_at = Utc::now();
@@ -693,6 +718,25 @@ impl SessionService {
         Ok(slept)
     }
 
+    /// Checks whether an active `agy` session's startup SOCKS5 proxy differs from the currently running proxy.
+    ///
+    /// # Args
+    /// * `session_id` - Target session identifier.
+    ///
+    /// # Returns
+    /// `true` if the session is tracked with a different `ALL_PROXY` than the currently running `socks5://` process.
+    pub fn is_session_proxy_stale(&self, session_id: &str) -> bool {
+        let recorded = self
+            .session_proxy
+            .lock()
+            .ok()
+            .and_then(|map| map.get(session_id).cloned());
+        match recorded {
+            Some(started_proxy) => started_proxy != detect_running_socks5h_proxy(),
+            None => false,
+        }
+    }
+
     /// Computes live RAM and on-disk storage metrics for all sessions of a project.
     ///
     /// # Args
@@ -717,6 +761,20 @@ impl SessionService {
             .map(|d| ((d.agent_type, d.external_uuid), d.disk_bytes))
             .collect();
 
+        let has_active_agy = sessions
+            .iter()
+            .any(|s| s.agent_type == AgentType::Agy && s.status == SessionStatus::Active);
+        let current_proxy = if has_active_agy {
+            detect_running_socks5h_proxy()
+        } else {
+            None
+        };
+        let proxy_snapshot: HashMap<String, Option<String>> = self
+            .session_proxy
+            .lock()
+            .map(|m| m.clone())
+            .unwrap_or_default();
+
         let mut metrics = HashMap::new();
         for session in sessions {
             let our_pid = self.pty_provider.get_pid(&session.id);
@@ -728,6 +786,16 @@ impl SessionService {
                 .as_deref()
                 .map(|uuid| self.monitor.is_uuid_open_externally(uuid, our_pid))
                 .unwrap_or(false);
+            let proxy_stale = if session.agent_type == AgentType::Agy
+                && session.status == SessionStatus::Active
+            {
+                proxy_snapshot
+                    .get(&session.id)
+                    .map(|started| *started != current_proxy)
+                    .unwrap_or(false)
+            } else {
+                false
+            };
             let disk_bytes = session
                 .external_uuid
                 .as_deref()
@@ -749,6 +817,7 @@ impl SessionService {
                     ram_mb,
                     disk_bytes,
                     is_open_externally,
+                    proxy_stale,
                 },
             );
         }

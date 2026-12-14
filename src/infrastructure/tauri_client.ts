@@ -126,6 +126,10 @@ export class TauriBackendClient implements BackendClient {
     return invoke<SessionSnapshot | null>('get_session_snapshot', { sessionId });
   }
 
+  async checkSessionProxyStale(sessionId: string): Promise<boolean> {
+    return invoke<boolean>('check_session_proxy_stale', { sessionId });
+  }
+
   async getRuntimeMetrics(projectId: string): Promise<Record<string, SessionMetrics>> {
     return invoke<Record<string, SessionMetrics>>('get_runtime_metrics', { projectId });
   }

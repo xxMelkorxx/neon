@@ -197,7 +197,11 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
           let lastTargetId: string | null = null;
 
           const onMove = (ev: MouseEvent) => {
-            if (!dragged && Math.abs(ev.clientY - startY) < 6) return;
+            if ((ev.buttons & 1) === 0) {
+              onUp();
+              return;
+            }
+            if (!dragged && Math.abs(ev.clientY - startY) < 10) return;
             if (!dragged) {
               dragged = true;
               document.body.classList.add('is-dragging');

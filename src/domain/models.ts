@@ -75,6 +75,7 @@ export interface SessionMetrics {
   ram_mb: number;
   disk_bytes: number;
   is_open_externally: boolean;
+  proxy_stale?: boolean;
 }
 
 export interface PtyOutputEvent {

@@ -152,6 +152,7 @@ pub fn run() {
             presentation::commands::pty_resize,
             presentation::commands::update_session_meta,
             presentation::commands::get_session_snapshot,
+            presentation::commands::check_session_proxy_stale,
             presentation::commands::get_runtime_metrics,
             presentation::commands::save_clipboard_image,
             presentation::commands::list_project_files,

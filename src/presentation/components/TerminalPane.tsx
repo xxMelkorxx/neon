@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { ArrowDown, Copy, Moon, Play } from 'lucide-react';
+import { ArrowDown, Copy, Moon, Play, RefreshCw } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
 import { SessionStatus, TERMINAL_THEME_PALETTES, ThemeId } from '../../domain/enums';
@@ -18,6 +18,7 @@ interface TerminalPaneProps {
 interface LiveTerminalInstanceProps {
   sessionId: string;
   visible: boolean;
+  proxyStale: boolean;
   registerScrollbackReader: (sessionId: string, reader: (() => string) | null) => void;
 }
 
@@ -62,6 +63,7 @@ export function buildXtermTheme(themeId: ThemeId) {
 const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   sessionId,
   visible,
+  proxyStale,
   registerScrollbackReader,
 }) => {
   const client = useAppStore((s) => s.client);
@@ -85,6 +87,8 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   const flushPendingRef = useRef<(() => void) | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const proxyStaleRef = useRef(proxyStale);
+  proxyStaleRef.current = proxyStale;
   const copyEnabledRef = useRef(copyOnSelect);
   copyEnabledRef.current = copyOnSelect;
   const [scrolledUp, setScrolledUp] = useState(false);
@@ -109,11 +113,23 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     term.loadAddon(fitAddon);
     term.open(hostRef.current);
 
-    // Send Meta+Enter on Shift+Enter and block keypress/keyup so xterm does not also emit `\r`.
+    // Send Meta+Enter on Shift+Enter and block Enter when the session's SOCKS5 proxy is stale.
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.key === 'Enter' && ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
         if (ev.type === 'keydown') {
           void client.ptyWrite(sessionId, '\x1b\r');
+        }
+        return false;
+      }
+      if (
+        proxyStaleRef.current &&
+        ev.key === 'Enter' &&
+        !ev.shiftKey &&
+        !ev.metaKey &&
+        !ev.ctrlKey
+      ) {
+        if (ev.type === 'keydown') {
+          showToast('SOCKS5 proxy changed — click Reconnect (--resume) before sending');
         }
         return false;
       }
@@ -304,12 +320,16 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     const raf = window.requestAnimationFrame(() => {
       const wasAtBottom = isAtBottomRef.current;
       fit.fit();
+      term.refresh(0, Math.max(0, term.rows - 1));
+      const viewportEl = hostRef.current?.querySelector('.xterm-viewport') as HTMLElement | null;
       if (wasAtBottom) {
         pinBottomUntilRef.current = Date.now() + 800;
         term.scrollToBottom();
+        if (viewportEl) viewportEl.scrollTop = viewportEl.scrollHeight;
         window.requestAnimationFrame(() => {
           if (termRef.current === term && visibleRef.current && isAtBottomRef.current) {
             term.scrollToBottom();
+            if (viewportEl) viewportEl.scrollTop = viewportEl.scrollHeight;
           }
         });
         setScrolledUp(false);
@@ -381,10 +401,11 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   return (
     <div
       style={{
-        width: '100%',
-        height: '100%',
-        display: visible ? 'block' : 'none',
-        position: 'relative',
+        position: 'absolute',
+        inset: '14px 20px',
+        visibility: visible ? 'visible' : 'hidden',
+        pointerEvents: visible ? 'auto' : 'none',
+        zIndex: visible ? 2 : 0,
       }}
     >
       <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
@@ -421,6 +442,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const snapshotsBySession = useAppStore((s) => s.snapshotsBySession);
   const metricsBySession = useAppStore((s) => s.metricsBySession);
   const setTerminalDimensions = useAppStore((s) => s.setTerminalDimensions);
+  const sleepSession = useAppStore((s) => s.sleepSession);
   const wakeSession = useAppStore((s) => s.wakeSession);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -429,6 +451,16 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const sessionId = session?.id ?? null;
   const isSleeping = session?.status === SessionStatus.Sleeping;
   const isOpenExternally = Boolean(sessionId && metricsBySession[sessionId]?.is_open_externally);
+  const isProxyStale = Boolean(
+    sessionId && !isSleeping && metricsBySession[sessionId]?.proxy_stale,
+  );
+
+  const handleReconnectProxy = async () => {
+    if (!session) return;
+    await sleepSession(session.id, '');
+    await wakeSession(session.id);
+    showToast('Session reconnected with updated SOCKS5 proxy');
+  };
 
   useEffect(() => {
     const el = outerHostRef.current;
@@ -503,12 +535,36 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         </div>
       )}
 
+      {session && isProxyStale && (
+        <div
+          className="sleep-banner"
+          style={{ borderBottomColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }}
+          data-component="ProxyStaleBanner"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <RefreshCw size={14} strokeWidth={1.7} />
+            <span>
+              SOCKS5 proxy changed — sending is paused until reconnected with the active proxy
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => void handleReconnectProxy()}
+          >
+            <RefreshCw size={12} strokeWidth={1.7} />
+            <span>Reconnect (--resume)</span>
+          </button>
+        </div>
+      )}
+
       <div ref={outerHostRef} className="terminal-host" data-component="XtermViewport">
         {activeSessions.map((activeSess) => (
           <LiveTerminalInstance
             key={activeSess.id}
             sessionId={activeSess.id}
             visible={!isSleeping && sessionId === activeSess.id}
+            proxyStale={Boolean(metricsBySession[activeSess.id]?.proxy_stale)}
             registerScrollbackReader={registerScrollbackReader}
           />
         ))}

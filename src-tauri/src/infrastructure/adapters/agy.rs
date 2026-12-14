@@ -7,8 +7,11 @@ use crate::domain::errors::DomainError;
 use crate::domain::models::{CommandSpec, Session};
 use crate::domain::ports::agent::AgentAdapter;
 use crate::utils::path::directory_size_bytes;
+pub use crate::utils::proxy::extract_socks5h_proxy;
+use crate::utils::proxy::detect_running_socks5h_proxy;
 
 const AGY_BRAIN_RELATIVE_DIR: &str = ".gemini/antigravity-cli/brain";
+const PROXY_ENV_KEYS: &[&str] = &["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY"];
 
 /// Adapter for the Antigravity CLI (`agy`).
 pub struct AgyAdapter {
@@ -39,6 +42,15 @@ impl AgyAdapter {
         args.push("--mode".to_string());
         args.push(session.mode.as_str().to_string());
     }
+    fn build_proxy_env() -> HashMap<String, String> {
+        let mut env = HashMap::new();
+        if let Some(proxy_url) = detect_running_socks5h_proxy() {
+            for key in PROXY_ENV_KEYS {
+                env.insert((*key).to_string(), proxy_url.clone());
+            }
+        }
+        env
+    }
 }
 
 impl AgentAdapter for AgyAdapter {
@@ -57,7 +69,7 @@ impl AgentAdapter for AgyAdapter {
             program: self.profile.binary.clone(),
             args,
             cwd: project_path.to_path_buf(),
-            env: HashMap::new(),
+            env: Self::build_proxy_env(),
         })
     }
 
@@ -78,7 +90,7 @@ impl AgentAdapter for AgyAdapter {
             program: self.profile.binary.clone(),
             args,
             cwd: project_path.to_path_buf(),
-            env: HashMap::new(),
+            env: Self::build_proxy_env(),
         })
     }
 

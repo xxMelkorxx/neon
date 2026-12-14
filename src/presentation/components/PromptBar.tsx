@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Image as ImageIcon, Keyboard, Minimize2, Paperclip, X } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { SessionStatus } from '../../domain/enums';
+import { AgentType, SessionStatus } from '../../domain/enums';
 import { Session } from '../../domain/models';
 import { estimatePromptTokens } from '../../utils/tokens';
 
@@ -31,6 +31,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
   const toggleCopyOnSelect = useAppStore((s) => s.toggleCopyOnSelect);
   const sleepSession = useAppStore((s) => s.sleepSession);
   const wakeSession = useAppStore((s) => s.wakeSession);
+  const refreshMetrics = useAppStore((s) => s.refreshMetrics);
   const projects = useAppStore((s) => s.projects);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const showToast = useAppStore((s) => s.showToast);
@@ -79,6 +80,15 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
       return;
     }
 
+    if (session.status === SessionStatus.Active && session.agent_type === AgentType.Agy) {
+      const stale = await client.checkSessionProxyStale(session.id).catch(() => false);
+      if (stale) {
+        void refreshMetrics();
+        showToast('SOCKS5 proxy changed — click Reconnect (--resume) before sending');
+        return;
+      }
+    }
+
     await ensureAwake();
     const attachmentSuffix = attachments.length > 0 ? ` ${attachments.join(' ')}` : '';
     await client.ptyWrite(session.id, `${trimmed}${attachmentSuffix}\r`);
@@ -103,6 +113,15 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
   };
 
   const handleCompact = async () => {
+    if (session.status === SessionStatus.Active && session.agent_type === AgentType.Agy) {
+      const stale = await client.checkSessionProxyStale(session.id).catch(() => false);
+      if (stale) {
+        void refreshMetrics();
+        showToast('SOCKS5 proxy changed — click Reconnect (--resume) before sending');
+        return;
+      }
+    }
+
     await ensureAwake();
     await client.ptyWrite(session.id, '/compact\r');
     showToast('Sent /compact to active session');

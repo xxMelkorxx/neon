@@ -6,7 +6,7 @@ use neon_lib::config::schema::AgentProfileConfig;
 use neon_lib::domain::enums::{AgentMode, AgentType, EffortLevel, SessionStatus};
 use neon_lib::domain::models::Session;
 use neon_lib::domain::ports::agent::AgentAdapter;
-use neon_lib::infrastructure::adapters::agy::AgyAdapter;
+use neon_lib::infrastructure::adapters::agy::{extract_socks5h_proxy, AgyAdapter};
 use neon_lib::infrastructure::adapters::shell::ShellAdapter;
 
 fn sample_session(agent_type: AgentType, uuid: Option<&str>) -> Session {
@@ -64,4 +64,14 @@ fn shell_adapter_builds_login_shell_command() {
         .expect("spawn cmd");
     assert_eq!(cmd.program, "/bin/zsh");
     assert_eq!(cmd.args, vec!["-l"]);
+}
+
+#[test]
+fn extracts_and_converts_socks5_proxy_from_ps_output() {
+    let ps = "user 1234 0.1 0.2 vpn --listen \"socks5://127.0.0.1:10808\" --mode auto\n";
+    assert_eq!(
+        extract_socks5h_proxy(ps).as_deref(),
+        Some("socks5h://127.0.0.1:10808")
+    );
+    assert_eq!(extract_socks5h_proxy("user 1234 no proxy here"), None);
 }

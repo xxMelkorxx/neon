@@ -4,6 +4,7 @@ import {
   Folder,
   FolderOpen,
   GitBranch,
+  GripVertical,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -161,75 +162,98 @@ export const TopBar: React.FC = () => {
             <button
               key={p.id}
               type="button"
+              draggable={false}
               data-project-tab-id={p.id}
               className={`project-tab ${p.id === activeProjectId ? 'active' : ''} ${
                 dragTabState?.id === p.id ? 'drag-placeholder' : ''
               }`}
+              onDragStart={(e) => e.preventDefault()}
               onClick={(e) => {
-                if ((e.target as HTMLElement).closest('.project-tab-del')) return;
+                if ((e.target as HTMLElement).closest('.project-tab-del, .project-tab-drag')) return;
                 if (suppressClickRef.current) {
                   suppressClickRef.current = false;
                   return;
                 }
                 void selectProject(p.id);
               }}
-              onMouseDown={(e) => {
-                if (e.button !== 0) return;
-                if ((e.target as HTMLElement).closest('.project-tab-del')) return;
-                dragCleanupRef.current?.();
-                const tabBtn = e.currentTarget;
-                const rect = tabBtn.getBoundingClientRect();
-                const offsetX = e.clientX - rect.left;
-                const startX = e.clientX;
-                let dragged = false;
-                let lastTargetId: string | null = null;
+            >
+              <span
+                className="project-tab-drag"
+                title="Drag to reorder project tab"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || !e.isPrimary) return;
+                  e.stopPropagation();
+                  e.preventDefault();
+                  dragCleanupRef.current?.();
+                  const tabBtn = e.currentTarget.closest('[data-project-tab-id]') as HTMLElement | null;
+                  if (!tabBtn) return;
+                  const rect = tabBtn.getBoundingClientRect();
+                  const offsetX = e.clientX - rect.left;
+                  const pointerId = e.pointerId;
+                  let lastTargetId: string | null = null;
 
-                const onMove = (ev: MouseEvent) => {
-                  if (!dragged && Math.abs(ev.clientX - startX) < 8) return;
-                  if (!dragged) {
-                    dragged = true;
-                    document.body.classList.add('is-dragging');
-                  }
+                  document.body.classList.add('is-dragging');
                   setDragTabState({
                     id: p.id,
                     name: p.name,
-                    left: ev.clientX - offsetX,
+                    left: rect.left,
                     top: rect.top,
                     width: rect.width,
                     height: rect.height,
                   });
-                  const el = document.elementFromPoint(ev.clientX, rect.top + rect.height / 2) as HTMLElement | null;
-                  const tabEl = el?.closest('[data-project-tab-id]') as HTMLElement | null;
-                  const overId = tabEl?.dataset.projectTabId ?? null;
-                  if (overId && overId !== p.id && overId !== lastTargetId) {
-                    lastTargetId = overId;
-                    reorderProjectTabs(p.id, overId);
-                  } else if (overId === p.id) {
-                    lastTargetId = null;
-                  }
-                };
 
-                const finish = () => {
-                  window.removeEventListener('mousemove', onMove);
-                  window.removeEventListener('mouseup', finish);
-                  window.removeEventListener('blur', finish);
-                  dragCleanupRef.current = null;
-                  document.body.classList.remove('is-dragging');
-                  setDragTabState(null);
-                  if (dragged) {
+                  const onMove = (ev: PointerEvent) => {
+                    if (ev.pointerId !== pointerId) return;
+                    if ((ev.buttons & 1) === 0) {
+                      finish();
+                      return;
+                    }
+                    setDragTabState({
+                      id: p.id,
+                      name: p.name,
+                      left: ev.clientX - offsetX,
+                      top: rect.top,
+                      width: rect.width,
+                      height: rect.height,
+                    });
+                    const el = document.elementFromPoint(
+                      ev.clientX,
+                      rect.top + rect.height / 2,
+                    ) as HTMLElement | null;
+                    const tabEl = el?.closest('[data-project-tab-id]') as HTMLElement | null;
+                    const overId = tabEl?.dataset.projectTabId ?? null;
+                    if (overId && overId !== p.id && overId !== lastTargetId) {
+                      lastTargetId = overId;
+                      reorderProjectTabs(p.id, overId);
+                    } else if (overId === p.id) {
+                      lastTargetId = null;
+                    }
+                  };
+
+                  const finish = () => {
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup', finish);
+                    window.removeEventListener('pointercancel', finish);
+                    window.removeEventListener('blur', finish);
+                    dragCleanupRef.current = null;
+                    document.body.classList.remove('is-dragging');
+                    setDragTabState(null);
                     suppressClickRef.current = true;
                     window.requestAnimationFrame(() => {
                       suppressClickRef.current = false;
                     });
-                  }
-                };
+                  };
 
-                dragCleanupRef.current = finish;
-                window.addEventListener('mousemove', onMove);
-                window.addEventListener('mouseup', finish);
-                window.addEventListener('blur', finish);
-              }}
-            >
+                  dragCleanupRef.current = finish;
+                  window.addEventListener('pointermove', onMove);
+                  window.addEventListener('pointerup', finish);
+                  window.addEventListener('pointercancel', finish);
+                  window.addEventListener('blur', finish);
+                }}
+              >
+                <GripVertical size={11} strokeWidth={1.7} />
+              </span>
               <Folder size={13} strokeWidth={1.7} />
               <span>{p.name}</span>
               <span

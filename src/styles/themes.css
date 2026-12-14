@@ -165,10 +165,26 @@ html, body, #root {
   -webkit-user-select: none;
 }
 .project-tab > svg,
-.project-tab > span:not(.project-tab-del) {
+.project-tab > span:not(.project-tab-del):not(.project-tab-drag) {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
+}
+.project-tab-drag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: -4px;
+  color: var(--text-muted);
+  opacity: 0.35;
+  cursor: grab;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+.project-tab:hover .project-tab-drag {
+  opacity: 0.85;
+}
+.project-tab-drag:hover {
+  color: var(--accent);
+  opacity: 1;
 }
 .project-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
 .project-tab.active {

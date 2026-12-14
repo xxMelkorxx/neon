@@ -53,6 +53,7 @@ export interface BackendClient {
   ptyResize(sessionId: string, cols: number, rows: number): Promise<void>;
   updateSessionMeta(payload: UpdateSessionMetaPayload): Promise<Session>;
   getSessionSnapshot(sessionId: string): Promise<SessionSnapshot | null>;
+  checkSessionProxyStale(sessionId: string): Promise<boolean>;
   getRuntimeMetrics(projectId: string): Promise<Record<string, SessionMetrics>>;
   saveClipboardImage(sessionId: string, bytes: number[]): Promise<string>;
   listProjectFiles(projectId: string, relativeDir: string): Promise<FileEntry[]>;

@@ -267,6 +267,10 @@ export class MockBackendClient implements BackendClient {
     return this.snapshots.get(sessionId) ?? null;
   }
 
+  async checkSessionProxyStale(): Promise<boolean> {
+    return false;
+  }
+
   async getRuntimeMetrics(projectId: string): Promise<Record<string, SessionMetrics>> {
     const out: Record<string, SessionMetrics> = {};
     for (const s of this.sessions.filter((item) => item.project_id === projectId)) {
