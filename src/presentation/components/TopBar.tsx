@@ -14,8 +14,15 @@ import {
 } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { AgentType, CursorStyle, THEME_OPTIONS, ThemeId } from '../../domain/enums';
+import {
+  AgentType,
+  CursorStyle,
+  SessionActivityState,
+  THEME_OPTIONS,
+  ThemeId,
+} from '../../domain/enums';
 import { DiscoveredProject, Project } from '../../domain/models';
+import { resolveProjectActivityState } from '../../utils/attention';
 import { AvailableFontOption, detectAvailableMonoFonts } from '../../utils/fonts';
 
 const MIN_FONT_SIZE = 10;
@@ -33,6 +40,9 @@ export const TopBar: React.FC = () => {
   const discoveredProjects = useAppStore((s) => s.discoveredProjects);
   const installedAgents = useAppStore((s) => s.installedAgents);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
+  const sessionsByProject = useAppStore((s) => s.sessionsByProject);
+  const activityBySession = useAppStore((s) => s.activityBySession);
+  const metricsBySession = useAppStore((s) => s.metricsBySession);
   const gitStatusByProject = useAppStore((s) => s.gitStatusByProject);
   const toggleGitDrawer = useAppStore((s) => s.toggleGitDrawer);
   const theme = useAppStore((s) => s.theme);
@@ -256,6 +266,23 @@ export const TopBar: React.FC = () => {
               </span>
               <Folder size={13} strokeWidth={1.7} />
               <span>{p.name}</span>
+              {(() => {
+                const projState = resolveProjectActivityState(
+                  sessionsByProject[p.id] ?? [],
+                  activityBySession,
+                  metricsBySession,
+                );
+                if (projState === SessionActivityState.Idle) return null;
+                const label =
+                  projState === SessionActivityState.Approval
+                    ? 'Session waiting for confirmation'
+                    : projState === SessionActivityState.Thinking
+                      ? 'Agent is working'
+                      : projState === SessionActivityState.Done
+                        ? 'Agent finished response'
+                        : 'Session proxy needs reconnect';
+                return <span className={`project-status-dot ${projState}`} title={label} />;
+              })()}
               <span
                 className="project-tab-del"
                 title="Close project tab (keeps sessions)"

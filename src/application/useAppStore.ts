@@ -6,6 +6,7 @@ import {
   CursorStyle,
   EffortLevel,
   RightPanelTab,
+  SessionActivityState,
   SessionStatus,
   SessionTagColor,
   TERMINAL_DEFAULT_LINE_HEIGHT,
@@ -80,6 +81,7 @@ export interface AppStoreState {
   sessionsByProject: Record<string, Session[]>;
   snapshotsBySession: Record<string, SessionSnapshot | null>;
   metricsBySession: Record<string, SessionMetrics>;
+  activityBySession: Record<string, SessionActivityState>;
   activeProjectId: string | null;
   activeSessionId: string | null;
   activeSessionByProject: Record<string, string>;
@@ -133,6 +135,7 @@ export interface AppStoreState {
   setSessionTagColor: (sessionId: string, color: SessionTagColor | null) => Promise<void>;
   renameSession: (sessionId: string, name: string) => Promise<void>;
   toggleSessionPin: (sessionId: string) => Promise<void>;
+  setSessionActivity: (sessionId: string, state: SessionActivityState) => void;
   refreshMetrics: () => Promise<void>;
   setTheme: (theme: ThemeId) => void;
   setTerminalFont: (fontFamily: string, fontSize: number) => void;
@@ -220,6 +223,7 @@ export function createAppStore(initialClient?: BackendClient) {
     sessionsByProject: {},
     snapshotsBySession: {},
     metricsBySession: {},
+    activityBySession: {},
     activeProjectId: null,
     activeSessionId: null,
     activeSessionByProject: {},
@@ -663,6 +667,20 @@ export function createAppStore(initialClient?: BackendClient) {
           ),
         },
       }));
+    },
+
+    setSessionActivity: (sessionId, nextState) => {
+      set((state) => {
+        const current = state.activityBySession[sessionId] ?? SessionActivityState.Idle;
+        if (current === nextState) return state;
+        const next = { ...state.activityBySession };
+        if (nextState === SessionActivityState.Idle) {
+          delete next[sessionId];
+        } else {
+          next[sessionId] = nextState;
+        }
+        return { activityBySession: next };
+      });
     },
 
     refreshMetrics: async () => {

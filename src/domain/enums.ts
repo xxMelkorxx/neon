@@ -10,6 +10,14 @@ export enum SessionStatus {
   Sleeping = 'sleeping',
 }
 
+export enum SessionActivityState {
+  Idle = 'idle',
+  Thinking = 'thinking',
+  Approval = 'approval',
+  Done = 'done',
+  Error = 'error',
+}
+
 export enum SessionTagColor {
   Green = 'green',
   Red = 'red',

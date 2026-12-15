@@ -2,11 +2,45 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { ArrowDown, Copy, Moon, Play, RefreshCw } from 'lucide-react';
+import {
+  ArrowDown,
+  AtSign,
+  ClipboardPaste,
+  Copy,
+  ExternalLink,
+  Eye,
+  FolderOpen,
+  Moon,
+  Play,
+  RefreshCw,
+} from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { SessionStatus, TERMINAL_THEME_PALETTES, ThemeId } from '../../domain/enums';
+import {
+  AgentType,
+  SessionActivityState,
+  SessionStatus,
+  TERMINAL_THEME_PALETTES,
+  ThemeId,
+} from '../../domain/enums';
 import { Project, Session } from '../../domain/models';
+import {
+  detectApprovalPrompt,
+  hasTerminalBellOrOscNotification,
+} from '../../utils/attention';
+import {
+  findTerminalLinks,
+  TerminalLinkMatch,
+  toProjectRelativePath,
+} from '../../utils/terminalLinks';
+
+interface TerminalContextMenuState {
+  x: number;
+  y: number;
+  sessionId: string;
+  link: TerminalLinkMatch | null;
+  selection: string;
+}
 
 interface TerminalPaneProps {
   project: Project | null;
@@ -17,13 +51,19 @@ interface TerminalPaneProps {
 
 interface LiveTerminalInstanceProps {
   sessionId: string;
+  agentType: AgentType;
   visible: boolean;
   proxyStale: boolean;
   registerScrollbackReader: (sessionId: string, reader: (() => string) | null) => void;
+  onOpenContextMenu: (menu: TerminalContextMenuState) => void;
 }
 
 const RESIZE_DEBOUNCE_MS = 100;
 const BACKGROUND_FLUSH_MS = 150;
+const ATTENTION_CHECK_DEBOUNCE_MS = 500;
+const DONE_IDLE_DEBOUNCE_MS = 2600;
+const ATTENTION_TAIL_LINES = 8;
+const APPROVAL_DISMISS_COOLDOWN_MS = 1200;
 const TERMINAL_LETTER_SPACING = 0;
 
 export function buildXtermTheme(themeId: ThemeId) {
@@ -62,9 +102,11 @@ export function buildXtermTheme(themeId: ThemeId) {
  */
 const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   sessionId,
+  agentType,
   visible,
   proxyStale,
   registerScrollbackReader,
+  onOpenContextMenu,
 }) => {
   const client = useAppStore((s) => s.client);
   const config = useAppStore((s) => s.config);
@@ -75,6 +117,7 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   const cursorStyle = useAppStore((s) => s.cursorStyle);
   const cursorBlink = useAppStore((s) => s.cursorBlink);
   const copyOnSelect = useAppStore((s) => s.copyOnSelect);
+  const setSessionActivity = useAppStore((s) => s.setSessionActivity);
   const showToast = useAppStore((s) => s.showToast);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -85,6 +128,9 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
   const isAtBottomRef = useRef<boolean>(true);
   const savedViewportYRef = useRef<number>(0);
   const flushPendingRef = useRef<(() => void) | null>(null);
+  const hoveredLinkRef = useRef<TerminalLinkMatch | null>(null);
+  const onOpenContextMenuRef = useRef(onOpenContextMenu);
+  onOpenContextMenuRef.current = onOpenContextMenu;
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const proxyStaleRef = useRef(proxyStale);
@@ -190,7 +236,66 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     termRef.current = term;
     fitRef.current = fitAddon;
 
+    const isAiAgent = agentType !== AgentType.Zsh;
+    let working = isAiAgent;
+    let attentionTimer: number | undefined;
+    let doneTimer: number | undefined;
+    let dismissedTailSignature: string | null = null;
+    let dismissedAtTime = 0;
+
+    if (isAiAgent) {
+      setSessionActivity(sessionId, SessionActivityState.Thinking);
+    }
+
+    const readApprovalTail = (): string => {
+      const buf = term.buffer.active;
+      const start = Math.max(0, buf.length - ATTENTION_TAIL_LINES);
+      const tail: string[] = [];
+      for (let i = start; i < buf.length; i += 1) {
+        const line = buf.getLine(i);
+        if (line) {
+          const text = line.translateToString(true);
+          if (text.trim().length > 0) tail.push(text);
+        }
+      }
+      return tail.join('\n');
+    };
+
+    const isApprovalNavigationKey = (data: string): boolean =>
+      data === '\t' ||
+      data === '\x1b[Z' ||
+      data === '\x1b[A' ||
+      data === '\x1b[B' ||
+      data === '\x1b[C' ||
+      data === '\x1b[D' ||
+      data === '\x1bOA' ||
+      data === '\x1bOB' ||
+      data === '\x1bOC' ||
+      data === '\x1bOD';
+
     const dataDisposable = term.onData((data) => {
+      if (isAiAgent) {
+        const cur = useAppStore.getState().activityBySession[sessionId];
+        if (data.includes('\r')) {
+          if (cur === SessionActivityState.Approval) {
+            dismissedTailSignature = readApprovalTail();
+            dismissedAtTime = Date.now();
+            window.clearTimeout(attentionTimer);
+          }
+          working = true;
+          setSessionActivity(sessionId, SessionActivityState.Thinking);
+        } else if (cur === SessionActivityState.Done) {
+          setSessionActivity(sessionId, SessionActivityState.Idle);
+        } else if (
+          cur === SessionActivityState.Approval &&
+          !isApprovalNavigationKey(data)
+        ) {
+          dismissedTailSignature = readApprovalTail();
+          dismissedAtTime = Date.now();
+          window.clearTimeout(attentionTimer);
+          setSessionActivity(sessionId, SessionActivityState.Idle);
+        }
+      }
       void client.ptyWrite(sessionId, data);
     });
     const scrollDisposable = term.onScroll(() => {
@@ -221,6 +326,51 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
       }
     });
 
+    const linkProviderDisposable = term.registerLinkProvider({
+      provideLinks: (bufferLineNumber, callback) => {
+        const line = term.buffer.active.getLine(bufferLineNumber - 1);
+        if (!line) {
+          callback(undefined);
+          return;
+        }
+        const text = line.translateToString(true);
+        const matches = findTerminalLinks(text);
+        if (matches.length === 0) {
+          callback(undefined);
+          return;
+        }
+        callback(
+          matches.map((match) => ({
+            text: match.raw,
+            range: {
+              start: { x: match.start + 1, y: bufferLineNumber },
+              end: { x: match.end, y: bufferLineNumber },
+            },
+            decorations: { pointerCursor: true, underline: true },
+            hover: () => {
+              hoveredLinkRef.current = match;
+            },
+            leave: () => {
+              if (hoveredLinkRef.current === match) {
+                hoveredLinkRef.current = null;
+              }
+            },
+            activate: (event) => {
+              if (!event.metaKey && !event.ctrlKey) return;
+              event.preventDefault();
+              onOpenContextMenuRef.current({
+                x: event.clientX,
+                y: event.clientY,
+                sessionId,
+                link: match,
+                selection: term.getSelection().trim(),
+              });
+            },
+          })),
+        );
+      },
+    });
+
     registerScrollbackReader(sessionId, () => {
       const buf = term.buffer.active;
       const lines: string[] = [];
@@ -236,6 +386,42 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     let pendingChunks: string[] = [];
     let flushHandle: number | null = null;
     let flushIsRaf = false;
+
+    const inspectAttentionTail = () => {
+      if (cancelled || !isAiAgent) return;
+      if (Date.now() - dismissedAtTime < APPROVAL_DISMISS_COOLDOWN_MS) return;
+      const tailText = readApprovalTail();
+      if (!detectApprovalPrompt(tailText)) {
+        dismissedTailSignature = null;
+        return;
+      }
+      if (dismissedTailSignature !== null && tailText === dismissedTailSignature) {
+        return;
+      }
+      dismissedTailSignature = null;
+      working = false;
+      window.clearTimeout(doneTimer);
+      setSessionActivity(sessionId, SessionActivityState.Approval);
+    };
+
+    const scheduleActivityTimers = () => {
+      if (!isAiAgent) return;
+      window.clearTimeout(attentionTimer);
+      attentionTimer = window.setTimeout(inspectAttentionTail, ATTENTION_CHECK_DEBOUNCE_MS);
+      window.clearTimeout(doneTimer);
+      if (working) {
+        doneTimer = window.setTimeout(() => {
+          if (cancelled) return;
+          const cur = useAppStore.getState().activityBySession[sessionId];
+          if (cur === SessionActivityState.Approval) return;
+          working = false;
+          setSessionActivity(
+            sessionId,
+            visibleRef.current ? SessionActivityState.Idle : SessionActivityState.Done,
+          );
+        }, DONE_IDLE_DEBOUNCE_MS);
+      }
+    };
 
     const cancelScheduledFlush = () => {
       if (flushHandle === null) return;
@@ -256,6 +442,9 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
         if (!cancelled && visibleRef.current && Date.now() < pinBottomUntilRef.current) {
           term.scrollToBottom();
         }
+        if (!cancelled) {
+          scheduleActivityTimers();
+        }
       });
     };
     flushPendingRef.current = flushPending;
@@ -263,6 +452,19 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     void client
       .onPtyOutput((ev) => {
         if (cancelled || ev.session_id !== sessionId) return;
+        if (isAiAgent) {
+          if (!visibleRef.current && hasTerminalBellOrOscNotification(ev.data)) {
+            working = false;
+            window.clearTimeout(doneTimer);
+            setSessionActivity(sessionId, SessionActivityState.Approval);
+          } else if (working || (!visibleRef.current && ev.data.length > 48)) {
+            working = true;
+            const cur = useAppStore.getState().activityBySession[sessionId];
+            if (cur !== SessionActivityState.Approval) {
+              setSessionActivity(sessionId, SessionActivityState.Thinking);
+            }
+          }
+        }
         pendingChunks.push(ev.data);
         if (flushHandle === null) {
           if (visibleRef.current) {
@@ -293,6 +495,8 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     return () => {
       cancelled = true;
       cancelScheduledFlush();
+      window.clearTimeout(attentionTimer);
+      window.clearTimeout(doneTimer);
       flushPendingRef.current = null;
       pendingChunks = [];
       window.cancelAnimationFrame(rafId);
@@ -303,17 +507,22 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
       viewportEl?.removeEventListener('scroll', onDomScroll);
       writeParsedDisposable.dispose();
       selectionDisposable.dispose();
+      linkProviderDisposable.dispose();
+      hoveredLinkRef.current = null;
       registerScrollbackReader(sessionId, null);
       if (unlisten) unlisten();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [sessionId, client, config, registerScrollbackReader, showToast]);
+  }, [sessionId, agentType, client, config, registerScrollbackReader, setSessionActivity, showToast]);
 
   // Refit, restore scroll position, and focus immediately when switching back to this active session.
   useEffect(() => {
     if (!visible || !termRef.current || !fitRef.current) return;
+    if (useAppStore.getState().activityBySession[sessionId] === SessionActivityState.Done) {
+      setSessionActivity(sessionId, SessionActivityState.Idle);
+    }
     flushPendingRef.current?.();
     const term = termRef.current;
     const fit = fitRef.current;
@@ -408,7 +617,21 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
         zIndex: visible ? 2 : 0,
       }}
     >
-      <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
+      <div
+        ref={hostRef}
+        style={{ width: '100%', height: '100%' }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onOpenContextMenuRef.current({
+            x: e.clientX,
+            y: e.clientY,
+            sessionId,
+            link: hoveredLinkRef.current,
+            selection: termRef.current?.getSelection().trim() ?? '',
+          });
+        }}
+      />
       {visible && scrolledUp && (
         <button
           type="button"
@@ -437,6 +660,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   activeSessions,
   registerScrollbackReader,
 }) => {
+  const client = useAppStore((s) => s.client);
   const terminalFontSize = useAppStore((s) => s.terminalFontSize);
   const terminalLineHeight = useAppStore((s) => s.terminalLineHeight);
   const snapshotsBySession = useAppStore((s) => s.snapshotsBySession);
@@ -444,9 +668,30 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const setTerminalDimensions = useAppStore((s) => s.setTerminalDimensions);
   const sleepSession = useAppStore((s) => s.sleepSession);
   const wakeSession = useAppStore((s) => s.wakeSession);
+  const openFilePreview = useAppStore((s) => s.openFilePreview);
+  const queuePromptInsert = useAppStore((s) => s.queuePromptInsert);
   const showToast = useAppStore((s) => s.showToast);
 
   const outerHostRef = useRef<HTMLDivElement | null>(null);
+  const [contextMenu, setContextMenu] = useState<TerminalContextMenuState | null>(null);
+
+  useEffect(() => {
+    setContextMenu(null);
+  }, [session?.id, project?.id]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenu(null);
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [contextMenu]);
 
   const sessionId = session?.id ?? null;
   const isSleeping = session?.status === SessionStatus.Sleeping;
@@ -563,9 +808,11 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           <LiveTerminalInstance
             key={activeSess.id}
             sessionId={activeSess.id}
+            agentType={activeSess.agent_type}
             visible={!isSleeping && sessionId === activeSess.id}
             proxyStale={Boolean(metricsBySession[activeSess.id]?.proxy_stale)}
             registerScrollbackReader={registerScrollbackReader}
+            onOpenContextMenu={setContextMenu}
           />
         ))}
 
@@ -576,6 +823,148 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           </div>
         )}
       </div>
+
+      {contextMenu && (
+        <div
+          className="context-menu"
+          style={{
+            left: Math.min(contextMenu.x, window.innerWidth - 220),
+            top: Math.min(contextMenu.y, window.innerHeight - 200),
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {contextMenu.link?.kind === 'url' && (
+            <>
+              <button
+                type="button"
+                className="ctx-item"
+                onClick={() => {
+                  const url = contextMenu.link!.target;
+                  setContextMenu(null);
+                  void client.openExternalUrl(url).catch((err) => showToast(String(err)));
+                }}
+              >
+                <ExternalLink size={12} strokeWidth={1.7} />
+                <span>Open in Browser</span>
+              </button>
+              <button
+                type="button"
+                className="ctx-item"
+                onClick={() => {
+                  const url = contextMenu.link!.target;
+                  setContextMenu(null);
+                  if (navigator.clipboard) void navigator.clipboard.writeText(url);
+                  showToast('Copied URL');
+                }}
+              >
+                <Copy size={12} strokeWidth={1.7} />
+                <span>Copy URL</span>
+              </button>
+            </>
+          )}
+
+          {contextMenu.link?.kind === 'file' && (() => {
+            const target = contextMenu.link.target;
+            const relPath = toProjectRelativePath(target, project?.path);
+            const fileName = target.split('/').pop() || target;
+            return (
+              <>
+                {relPath && project && (
+                  <button
+                    type="button"
+                    className="ctx-item"
+                    onClick={() => {
+                      setContextMenu(null);
+                      void openFilePreview('project', fileName, relPath);
+                    }}
+                  >
+                    <Eye size={12} strokeWidth={1.7} />
+                    <span>Open Preview</span>
+                  </button>
+                )}
+                {relPath && project && (
+                  <button
+                    type="button"
+                    className="ctx-item"
+                    onClick={() => {
+                      setContextMenu(null);
+                      void client
+                        .revealProjectEntry(project.id, relPath)
+                        .catch((err) => showToast(String(err)));
+                    }}
+                  >
+                    <FolderOpen size={12} strokeWidth={1.7} />
+                    <span>Reveal in Finder</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ctx-item"
+                  onClick={() => {
+                    setContextMenu(null);
+                    if (navigator.clipboard) void navigator.clipboard.writeText(target);
+                    showToast(`Copied path: ${fileName}`);
+                  }}
+                >
+                  <Copy size={12} strokeWidth={1.7} />
+                  <span>Copy Path</span>
+                </button>
+                {relPath && (
+                  <button
+                    type="button"
+                    className="ctx-item"
+                    onClick={() => {
+                      setContextMenu(null);
+                      queuePromptInsert(`@${relPath}`);
+                      showToast(`Inserted @${relPath}`);
+                    }}
+                  >
+                    <AtSign size={12} strokeWidth={1.7} />
+                    <span>Insert @path</span>
+                  </button>
+                )}
+              </>
+            );
+          })()}
+
+          {contextMenu.selection && (
+            <button
+              type="button"
+              className="ctx-item"
+              onClick={() => {
+                const text = contextMenu.selection;
+                setContextMenu(null);
+                if (navigator.clipboard) void navigator.clipboard.writeText(text);
+                showToast(`Copied (${text.length} chars)`);
+              }}
+            >
+              <Copy size={12} strokeWidth={1.7} />
+              <span>Copy Selection</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="ctx-item"
+            onClick={() => {
+              const sid = contextMenu.sessionId;
+              setContextMenu(null);
+              if (navigator.clipboard?.readText) {
+                void navigator.clipboard
+                  .readText()
+                  .then((text) => {
+                    if (text) return client.ptyWrite(sid, text);
+                  })
+                  .catch((err) => showToast(String(err)));
+              }
+            }}
+          >
+            <ClipboardPaste size={12} strokeWidth={1.7} />
+            <span>Paste</span>
+          </button>
+        </div>
+      )}
     </>
   );
 };

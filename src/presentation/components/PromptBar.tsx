@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Image as ImageIcon, Keyboard, Minimize2, Paperclip, X } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
-import { AgentType, SessionStatus } from '../../domain/enums';
+import { AgentType, SessionActivityState, SessionStatus } from '../../domain/enums';
 import { Session } from '../../domain/models';
 import { estimatePromptTokens } from '../../utils/tokens';
 
@@ -32,6 +32,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
   const sleepSession = useAppStore((s) => s.sleepSession);
   const wakeSession = useAppStore((s) => s.wakeSession);
   const refreshMetrics = useAppStore((s) => s.refreshMetrics);
+  const setSessionActivity = useAppStore((s) => s.setSessionActivity);
   const projects = useAppStore((s) => s.projects);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const showToast = useAppStore((s) => s.showToast);
@@ -90,6 +91,9 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
     }
 
     await ensureAwake();
+    if (session.agent_type !== AgentType.Zsh) {
+      setSessionActivity(session.id, SessionActivityState.Thinking);
+    }
     const attachmentSuffix = attachments.length > 0 ? ` ${attachments.join(' ')}` : '';
     await client.ptyWrite(session.id, `${trimmed}${attachmentSuffix}\r`);
     setText('');

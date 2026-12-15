@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bot,
   Eraser,
   Moon,
   Orbit,
-  Palette,
   Pencil,
   Pin,
   Play,
@@ -18,11 +17,11 @@ import { useAppStore } from '../../application/useAppStore';
 import {
   AgentType,
   MAX_SESSION_NAME_LENGTH,
-  SESSION_TAG_PALETTE,
+  SessionActivityState,
   SessionStatus,
-  SessionTagColor,
 } from '../../domain/enums';
 import { Session } from '../../domain/models';
+import { resolveSessionActivityState } from '../../utils/attention';
 import { formatBytes } from '../../utils/tokens';
 
 interface SessionsPanelProps {
@@ -57,6 +56,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const sessionsByProject = useAppStore((s) => s.sessionsByProject);
   const metricsBySession = useAppStore((s) => s.metricsBySession);
+  const activityBySession = useAppStore((s) => s.activityBySession);
   const selectSession = useAppStore((s) => s.selectSession);
   const reorderSessions = useAppStore((s) => s.reorderSessions);
   const createSession = useAppStore((s) => s.createSession);
@@ -64,7 +64,6 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
   const deleteEmptySessions = useAppStore((s) => s.deleteEmptySessions);
   const sleepSession = useAppStore((s) => s.sleepSession);
   const wakeSession = useAppStore((s) => s.wakeSession);
-  const setSessionTagColor = useAppStore((s) => s.setSessionTagColor);
   const renameSession = useAppStore((s) => s.renameSession);
   const toggleSessionPin = useAppStore((s) => s.toggleSessionPin);
   const showToast = useAppStore((s) => s.showToast);
@@ -85,33 +84,6 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
     width: number;
     height: number;
   } | null>(null);
-  const [palettePos, setPalettePos] = useState<{
-    sessionId: string;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  useEffect(() => {
-    setPalettePos(null);
-  }, [activeSessionId, activeProjectId]);
-
-  useEffect(() => {
-    if (!palettePos) return;
-    const onMouseDown = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.palette-popover')) {
-        setPalettePos(null);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPalettePos(null);
-    };
-    window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [palettePos]);
 
   const sessions = activeProjectId ? (sessionsByProject[activeProjectId] ?? []) : [];
   const emptySessions = sessions.filter(
@@ -170,13 +142,11 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
     setRenameTarget(null);
   };
 
-  const getTagHex = (color: SessionTagColor | null): string | null =>
-    SESSION_TAG_PALETTE.find((c) => c.id === color)?.hex ?? null;
-
   const renderCard = (s: Session) => {
     const metrics = metricsBySession[s.id];
-    const stripHex = getTagHex(s.tag_color);
     const isActive = s.status === SessionStatus.Active;
+    const activityState = resolveSessionActivityState(s, activityBySession, metricsBySession);
+    const stateClass = activityState !== SessionActivityState.Idle ? `state-${activityState}` : '';
 
     return (
       <div
@@ -184,7 +154,9 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
         data-session-card-id={s.id}
         className={`session-card ${s.id === activeSessionId ? 'active' : ''} ${
           !isActive ? 'sleeping' : ''
-        } ${dragSessionState?.session.id === s.id ? 'drag-placeholder' : ''}`}
+        } ${stateClass} ${
+          dragSessionState?.session.id === s.id ? 'drag-placeholder' : ''
+        }`}
         onMouseDown={(e) => {
           if (e.button !== 0) return;
           if ((e.target as HTMLElement).closest('button')) return;
@@ -241,15 +213,46 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
         }}
         onContextMenu={(e) => {
           e.preventDefault();
-          setPalettePos({ sessionId: s.id, x: e.clientX, y: e.clientY });
         }}
       >
         <div className="session-top">
-          <span className={`agent-dot ${isActive ? 'status-active' : 'status-sleep'}`} />
+          <span
+            className={`agent-dot ${
+              isActive
+                ? activityState !== SessionActivityState.Idle
+                  ? `status-${activityState}`
+                  : 'status-active'
+                : 'status-sleep'
+            }`}
+          />
           <span className="session-name" title={s.name}>
             {s.pinned && <Pin size={11} strokeWidth={1.7} />}
             <span>{s.name}</span>
           </span>
+          {activityState === SessionActivityState.Thinking && (
+            <span className="session-state-pill thinking" title="Agent is working">
+              <span className="typing-dots">
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+          )}
+          {activityState === SessionActivityState.Approval && (
+            <span className="session-state-pill approval" title="Waiting for your confirmation">
+              confirm
+            </span>
+          )}
+          {activityState === SessionActivityState.Done && (
+            <span className="session-state-pill done" title="Agent finished response">
+              done
+            </span>
+          )}
+          {activityState === SessionActivityState.Error && (
+            <span className="session-state-pill error" title="SOCKS5 proxy changed — reconnect">
+              proxy
+            </span>
+          )}
         </div>
 
         <div className="session-meta">
@@ -311,18 +314,6 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
           <button
             type="button"
             className="mini-act"
-            title="Set color strip"
-            onClick={(e) => {
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              setPalettePos({ sessionId: s.id, x: rect.left, y: rect.bottom + 4 });
-            }}
-          >
-            <Palette size={12} strokeWidth={1.7} />
-          </button>
-          <button
-            type="button"
-            className="mini-act"
             disabled={!isActive && Boolean(metrics?.is_open_externally)}
             title={
               !isActive && metrics?.is_open_externally
@@ -365,13 +356,6 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
             <Trash2 size={12} strokeWidth={1.7} />
           </button>
         </div>
-
-        {stripHex && (
-          <div
-            className="session-strip"
-            style={{ background: stripHex, boxShadow: `0 0 8px ${stripHex}66` }}
-          />
-        )}
       </div>
     );
   };
@@ -504,27 +488,6 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ width, onCaptureSc
               <span>{dragSessionState.session.agent_type}</span>
             </span>
           </div>
-        </div>
-      )}
-
-      {palettePos && (
-        <div
-          className="palette-popover"
-          style={{ left: palettePos.x, top: palettePos.y }}
-          onMouseLeave={() => setPalettePos(null)}
-        >
-          {SESSION_TAG_PALETTE.map((swatch) => (
-            <div
-              key={swatch.label}
-              className={`swatch ${swatch.hex === null ? 'swatch-none' : ''}`}
-              title={swatch.label}
-              style={swatch.hex ? { background: swatch.hex } : undefined}
-              onClick={() => {
-                void setSessionTagColor(palettePos.sessionId, swatch.id);
-                setPalettePos(null);
-              }}
-            />
-          ))}
         </div>
       )}
 
