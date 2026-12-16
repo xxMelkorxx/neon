@@ -9,6 +9,8 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use crate::domain::errors::DomainError;
 use crate::domain::models::CommandSpec;
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback, PtyProvider};
+#[cfg(windows)]
+use crate::utils::process::resolve_binary_in_path;
 use crate::utils::utf8::drain_valid_utf8;
 
 const READ_BUFFER_SIZE: usize = 4096;
@@ -60,10 +62,43 @@ impl PtyProvider for PortablePtyProvider {
             })
             .map_err(|err| DomainError::Pty(format!("Failed to open PTY: {err}")))?;
 
-        let mut cmd = CommandBuilder::new(&spec.program);
-        for arg in &spec.args {
-            cmd.arg(arg);
-        }
+        #[cfg(windows)]
+        let mut cmd = {
+            let resolved = resolve_binary_in_path(&spec.program);
+            let is_batch = resolved
+                .as_ref()
+                .and_then(|p| p.extension())
+                .and_then(|e| e.to_str())
+                .map(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+                .unwrap_or(false);
+            if is_batch {
+                let mut c = CommandBuilder::new("cmd.exe");
+                c.arg("/C");
+                c.arg(resolved.unwrap().to_string_lossy().into_owned());
+                for arg in &spec.args {
+                    c.arg(arg);
+                }
+                c
+            } else {
+                let program = resolved
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| spec.program.clone());
+                let mut c = CommandBuilder::new(program);
+                for arg in &spec.args {
+                    c.arg(arg);
+                }
+                c
+            }
+        };
+
+        #[cfg(not(windows))]
+        let mut cmd = {
+            let mut c = CommandBuilder::new(&spec.program);
+            for arg in &spec.args {
+                c.arg(arg);
+            }
+            c
+        };
         cmd.cwd(&spec.cwd);
         if let Ok(path_env) = std::env::var("PATH") {
             cmd.env("PATH", path_env);

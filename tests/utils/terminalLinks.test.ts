@@ -30,4 +30,17 @@ describe('terminalLinks', () => {
     expect(toProjectRelativePath('./src/utils/markdown.ts', '/repo')).toBe('src/utils/markdown.ts');
     expect(toProjectRelativePath('/tmp/other.txt', '/repo')).toBeNull();
   });
+
+  it('extracts and normalizes Windows paths', () => {
+    const line = 'Updated C:\\Users\\dev\\neon\\src\\App.tsx:18 and src\\utils\\platform.ts';
+    const links = findTerminalLinks(line);
+    expect(links.map((l) => [l.kind, l.target])).toEqual([
+      ['file', 'C:\\Users\\dev\\neon\\src\\App.tsx'],
+      ['file', 'src\\utils\\platform.ts'],
+    ]);
+    expect(
+      toProjectRelativePath('C:\\Users\\dev\\neon\\src\\App.tsx', 'c:\\Users\\dev\\neon'),
+    ).toBe('src/App.tsx');
+    expect(toProjectRelativePath('D:\\other\\file.txt', 'C:\\Users\\dev\\neon')).toBeNull();
+  });
 });

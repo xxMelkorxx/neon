@@ -20,10 +20,9 @@ import {
   parentDirOf,
   resolveEntryGitStatus,
 } from '../../utils/gitTree';
+import { ALT_KEY_LABEL, REVEAL_IN_FM_LABEL } from '../../utils/platform';
 import { formatBytes } from '../../utils/tokens';
 import { FileTypeIcon } from './FileTypeIcon';
-
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.userAgent);
 
 interface FileExplorerPanelProps {
   width: number;
@@ -355,8 +354,8 @@ export const FileExplorerPanel: React.FC<FileExplorerPanelProps> = ({
 
       <div className="explorer-hint">
         {mode === 'project'
-          ? 'Click: @prompt · ⌥+Click: preview · RMB: menu'
-          : 'Click: edit · ⌥+Click: preview · Trash: delete'}
+          ? `Click: @prompt · ${ALT_KEY_LABEL}+Click: preview · RMB: menu`
+          : `Click: edit · ${ALT_KEY_LABEL}+Click: preview · Trash: delete`}
       </div>
 
       {contextMenu && (
@@ -383,7 +382,7 @@ export const FileExplorerPanel: React.FC<FileExplorerPanelProps> = ({
                   <Eye size={13} strokeWidth={1.7} />
                   <span>Open on right</span>
                 </span>
-                <span className="ctx-kbd">⌥+Click</span>
+                <span className="ctx-kbd">{ALT_KEY_LABEL}+Click</span>
               </div>
               <div
                 className="ctx-item"
@@ -417,7 +416,9 @@ export const FileExplorerPanel: React.FC<FileExplorerPanelProps> = ({
             onClick={() => {
               const full =
                 contextMenu.source === 'project' && project
-                  ? `${project.path}/${contextMenu.entry.relative_path}`
+                  ? project.path.includes('\\')
+                    ? `${project.path.replace(/\\+$/, '')}\\${contextMenu.entry.relative_path.replace(/\//g, '\\')}`
+                    : `${project.path.replace(/\/+$/, '')}/${contextMenu.entry.relative_path}`
                   : contextMenu.entry.relative_path;
               if (navigator.clipboard) void navigator.clipboard.writeText(full);
               showToast(`Copied: ${full}`);
@@ -438,7 +439,7 @@ export const FileExplorerPanel: React.FC<FileExplorerPanelProps> = ({
           >
             <span className="ctx-item-left">
               <ExternalLink size={13} strokeWidth={1.7} />
-              <span>{IS_MAC ? 'Reveal in Finder' : 'Show in Explorer'}</span>
+              <span>{REVEAL_IN_FM_LABEL}</span>
             </span>
           </div>
           <div className="ctx-sep" />

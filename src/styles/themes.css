@@ -1346,14 +1346,6 @@ body.is-dragging * {
   flex-shrink: 0;
 }
 .scope-badge.project { color: var(--accent); background: var(--accent-soft); }
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.status-dot.on { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
-.status-dot.off { background: var(--text-muted); }
 .settings-block {
   display: flex;
   flex-direction: column;
@@ -1439,15 +1431,6 @@ body.is-dragging * {
   color: var(--accent);
   font-weight: 500;
 }
-.issue-filters-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-}
-.scope-badge.type-story { color: var(--accent-green); background: rgba(61, 214, 140, 0.14); }
-.scope-badge.type-bug { color: var(--accent-red); background: rgba(255, 85, 114, 0.15); }
-.scope-badge.type-epic { color: #c084fc; background: rgba(192, 132, 252, 0.16); }
-.scope-badge.type-task { color: #6cb6ff; background: rgba(108, 182, 255, 0.14); }
 .term-uuid-pill {
   display: inline-flex;
   align-items: center;
@@ -1466,38 +1449,3 @@ body.is-dragging * {
   border-color: var(--accent);
   color: var(--accent);
 }
-.tracker-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-.tracker-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--bg-app);
-  color: var(--text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-}
-.tracker-tab:hover { border-color: var(--border-strong); color: var(--text-primary); }
-.tracker-tab.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 500;
-}
-.tracker-tab.add {
-  border-style: dashed;
-  color: var(--text-muted);
-}
-.tracker-tab-del {
-  display: inline-flex;
-  align-items: center;
-  opacity: 0.65;
-}
-.tracker-tab-del:hover { opacity: 1; color: var(--accent-red); }

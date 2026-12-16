@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
@@ -15,6 +14,7 @@ use crate::domain::errors::DomainError;
 use crate::domain::models::{DiscoveredProject, DiscoveredSession};
 use crate::domain::ports::discovery::ProjectDiscoveryProvider;
 use crate::utils::path::{directory_size_bytes, encode_hyphen_project_path, is_safe_path_segment};
+use crate::utils::process::{default_shell_binary, is_binary_in_path, new_background_command};
 
 const AGY_DATA_REL: &str = ".gemini/antigravity-cli";
 const AGY_SUMMARIES_DB: &str = "conversation_summaries.db";
@@ -31,7 +31,14 @@ const MARKER_DIRS: &[(&str, AgentType)] = &[
     (".claude", AgentType::Claude),
     (".qwen", AgentType::Qwen),
 ];
-const COMMON_WORKSPACE_ROOTS: &[&str] = &["Documents/MyProjects", "Projects", "Code", "dev"];
+const COMMON_WORKSPACE_ROOTS: &[&str] = &[
+    "Documents/MyProjects",
+    "Documents/Projects",
+    "Projects",
+    "Code",
+    "dev",
+    "source/repos",
+];
 const EMPTY_CHECK_MAX_BYTES: usize = 131_072;
 const SESSION_DISCOVERY_CACHE_TTL: Duration = Duration::from_secs(30);
 
@@ -279,11 +286,12 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
     }
 
     fn detect_installed_agents(&self) -> Vec<AgentType> {
-        let candidates = [
+        let shell_bin = default_shell_binary();
+        let candidates: [(AgentType, &str); 4] = [
             (AgentType::Agy, "agy"),
             (AgentType::Claude, "claude"),
             (AgentType::Qwen, "qwen"),
-            (AgentType::Zsh, "zsh"),
+            (AgentType::Zsh, shell_bin.as_str()),
         ];
         candidates
             .into_iter()
@@ -327,7 +335,7 @@ impl ProjectDiscoveryProvider for CliProjectDiscovery {
 
         if agent_type == AgentType::Agy {
             if self.home_override.is_none() {
-                let _ = Command::new("agy")
+                let _ = new_background_command("agy")
                     .args(["conversations", "clean", "--yes", external_uuid])
                     .status();
             }
@@ -437,10 +445,24 @@ fn parse_workspace_uris(raw_json: &str) -> Vec<PathBuf> {
     uris.into_iter()
         .filter_map(|uri| {
             let stripped = uri.strip_prefix("file://").unwrap_or(&uri);
-            let decoded = stripped.replace("%20", " ");
+            let mut decoded = stripped
+                .replace("%20", " ")
+                .replace("%3A", ":")
+                .replace("%3a", ":");
+            // Windows file URIs look like `file:///C:/Users/...`, leaving a leading `/C:/...`.
+            let bytes = decoded.as_bytes();
+            if bytes.len() >= 3
+                && bytes[0] == b'/'
+                && bytes[1].is_ascii_alphabetic()
+                && bytes[2] == b':'
+            {
+                decoded.remove(0);
+            }
             if decoded.is_empty() {
                 None
             } else {
+                #[cfg(windows)]
+                let decoded = decoded.replace('/', "\\");
                 Some(PathBuf::from(decoded))
             }
         })
@@ -448,7 +470,15 @@ fn parse_workspace_uris(raw_json: &str) -> Vec<PathBuf> {
 }
 
 fn normalize_dir_path(raw: &str) -> String {
-    raw.trim_end_matches('/').to_string()
+    let normalized = raw.replace('\\', "/").trim_end_matches('/').to_string();
+    #[cfg(windows)]
+    {
+        normalized.to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        normalized
+    }
 }
 
 fn parse_agy_timestamp(raw: &str) -> DateTime<Utc> {
@@ -712,13 +742,6 @@ fn upsert_discovered(
         });
 }
 
-fn is_binary_in_path(binary: &str) -> bool {
-    let Some(paths) = std::env::var_os("PATH") else {
-        return false;
-    };
-    std::env::split_paths(&paths).any(|dir| dir.join(binary).is_file())
-}
-
 fn normalize_segment(segment: &str) -> String {
     segment
         .chars()
@@ -742,8 +765,19 @@ fn decode_hyphen_project_path(home: &Path, encoded: &str) -> Option<PathBuf> {
         }
     }
 
-    let remaining = encoded.strip_prefix('-')?;
-    decode_recursive(Path::new("/"), remaining)
+    if let Some(remaining) = encoded.strip_prefix('-') {
+        return decode_recursive(Path::new("/"), remaining);
+    }
+
+    // Windows drive-letter root encoded as `C--Users-...` or `D--Projects-...`.
+    let bytes = encoded.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b'-' && bytes[2] == b'-' {
+        let drive_root = format!("{}:\\", bytes[0] as char);
+        let rest = &encoded[3..];
+        return decode_recursive(Path::new(&drive_root), rest);
+    }
+
+    None
 }
 
 fn decode_recursive(current: &Path, remaining: &str) -> Option<PathBuf> {

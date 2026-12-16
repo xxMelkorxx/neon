@@ -16,8 +16,6 @@ import {
   AppConfig,
   DiscoveredProject,
   GitStatusSummary,
-  IssueFilter,
-  IssueListResponse,
   McpServerItem,
   PreviewFileState,
   Project,
@@ -26,9 +24,6 @@ import {
   SessionMetrics,
   SessionSnapshot,
   SkillItem,
-  TrackerConfigInput,
-  TrackerConfigView,
-  TrackerIssue,
 } from '../domain/models';
 import { BackendClient } from '../domain/ports';
 import { createBackendClient } from '../infrastructure/client_factory';
@@ -106,9 +101,6 @@ export interface AppStoreState {
   mcpServers: McpServerItem[];
   skills: SkillItem[];
   modelsByAgent: Partial<Record<AgentType, string[]>>;
-  trackerConfig: TrackerConfigView | null;
-  issuesResponse: IssueListResponse | null;
-  issuesError: string | null;
   gitStatusByProject: Record<string, GitStatusSummary>;
   previewFile: PreviewFileState | null;
   pendingPromptInsert: string | null;
@@ -158,7 +150,6 @@ export interface AppStoreState {
   checkoutBranch: (branchName: string) => Promise<void>;
   createBranch: (branchName: string) => Promise<void>;
   openFilePreview: (source: 'project' | 'brain', name: string, relativePath: string) => Promise<void>;
-  openIssuePreview: (issue: TrackerIssue) => void;
   closeFilePreview: () => void;
   queuePromptInsert: (snippet: string | null) => void;
   setRightPanelTab: (tab: RightPanelTab | null) => void;
@@ -166,9 +157,6 @@ export interface AppStoreState {
   refreshAgentModels: (agentType: AgentType) => Promise<void>;
   toggleRule: (rulePath: string, enabled: boolean) => Promise<void>;
   toggleMcpServer: (sourcePath: string, serverName: string, enabled: boolean) => Promise<void>;
-  refreshTrackerConfig: (projectId?: string) => Promise<void>;
-  configureIssueTracker: (input: TrackerConfigInput, projectId?: string) => Promise<void>;
-  refreshIssues: (filter?: IssueFilter, projectId?: string) => Promise<void>;
   updateSessionSettings: (
     sessionId: string,
     settings: { model?: string | null; effort?: EffortLevel; mode?: AgentMode },
@@ -248,9 +236,6 @@ export function createAppStore(initialClient?: BackendClient) {
     mcpServers: [],
     skills: [],
     modelsByAgent: {},
-    trackerConfig: null,
-    issuesResponse: null,
-    issuesError: null,
     gitStatusByProject: {},
     previewFile: null,
     pendingPromptInsert: null,
@@ -816,37 +801,6 @@ export function createAppStore(initialClient?: BackendClient) {
         showToast(String(err));
       }
     },
-    openIssuePreview: (issue) => {
-      const metaLines = [
-        `- **Status**: ${issue.status}`,
-        issue.issue_type ? `- **Type**: ${issue.issue_type}` : null,
-        issue.assignee ? `- **Assignee**: ${issue.assignee}` : null,
-        issue.epic_key ? `- **Epic**: ${issue.epic_key}` : null,
-        issue.fix_versions.length > 0
-          ? `- **Release**: ${issue.fix_versions.join(', ')}`
-          : null,
-        issue.url ? `- **URL**: ${issue.url}` : null,
-      ].filter(Boolean);
-
-      const content = [
-        `# ${issue.key}: ${issue.title}`,
-        '',
-        ...metaLines,
-        '',
-        '## Description',
-        '',
-        issue.description?.trim() ? issue.description : '_No description provided._',
-      ].join('\n');
-
-      set({
-        previewFile: {
-          source: 'project',
-          name: `${issue.key}.md`,
-          relativePath: issue.key,
-          content,
-        },
-      });
-    },
     closeFilePreview: () => set({ previewFile: null }),
     queuePromptInsert: (pendingPromptInsert) => set({ pendingPromptInsert }),
     setRightPanelTab: (tab) => {
@@ -905,58 +859,6 @@ export function createAppStore(initialClient?: BackendClient) {
         showToast(`${serverName} ${enabled ? 'enabled' : 'disabled'}`);
       } catch (err) {
         showToast(String(err));
-      }
-    },
-    refreshTrackerConfig: async (projectId) => {
-      const targetProjectId = projectId ?? get().activeProjectId;
-      if (!targetProjectId) return;
-      const { client } = get();
-      try {
-        const trackerConfig = await client.getTrackerConfig(targetProjectId);
-        set({ trackerConfig });
-      } catch {
-        // Ignore if unavailable.
-      }
-    },
-    configureIssueTracker: async (input, projectId) => {
-      const targetProjectId = projectId ?? get().activeProjectId;
-      if (!targetProjectId) return;
-      const { client, showToast } = get();
-      set({ issuesError: null });
-      try {
-        const trackerConfig = await client.configureIssueTracker(targetProjectId, input);
-        set({ trackerConfig });
-        if (trackerConfig.configured) {
-          showToast(`Connected to ${trackerConfig.tracker_kind}`);
-          await get().refreshIssues(undefined, targetProjectId);
-        } else {
-          set({
-            issuesResponse: {
-              provider: trackerConfig.tracker_kind,
-              configured: false,
-              issues: [],
-              available_statuses: [],
-              available_releases: [],
-            },
-          });
-          showToast('Tracker settings saved');
-        }
-      } catch (err) {
-        const msg = String(err);
-        set({ issuesError: msg });
-        showToast(msg);
-      }
-    },
-    refreshIssues: async (filter, projectId) => {
-      const targetProjectId = projectId ?? get().activeProjectId;
-      if (!targetProjectId) return;
-      const { client } = get();
-      set({ issuesError: null });
-      try {
-        const issuesResponse = await client.listIssues(targetProjectId, filter);
-        set({ issuesResponse, issuesError: null });
-      } catch (err) {
-        set({ issuesError: String(err) });
       }
     },
     updateSessionSettings: async (sessionId, settings) => {

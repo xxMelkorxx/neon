@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::process::Command;
 
 use crate::domain::enums::GitFileStatus;
 use crate::domain::errors::DomainError;
 use crate::domain::models::{GitBranch, GitCommit, GitStatusSummary};
 use crate::domain::ports::git::GitProvider;
+use crate::utils::process::new_background_command;
 
 const FIELD_SEP: char = '\x1f';
 
@@ -23,7 +23,7 @@ impl CliGitProvider {
     }
 
     fn run_git(repo_path: &Path, args: &[&str]) -> Result<String, DomainError> {
-        let output = Command::new("git")
+        let output = new_background_command("git")
             .args(args)
             .current_dir(repo_path)
             .output()
@@ -42,7 +42,7 @@ impl CliGitProvider {
     }
 
     fn ref_exists(repo_path: &Path, ref_name: &str) -> bool {
-        Command::new("git")
+        new_background_command("git")
             .args(["show-ref", "--verify", "--quiet", ref_name])
             .current_dir(repo_path)
             .status()

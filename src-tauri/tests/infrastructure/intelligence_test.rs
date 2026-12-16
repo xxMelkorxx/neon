@@ -1,11 +1,7 @@
 use std::fs;
 
-use neon_lib::config::schema::IntegrationsSection;
-use neon_lib::domain::enums::{AgentType, IssueTrackerKind};
-use neon_lib::domain::models::{IssueFilter, TrackerConfigInput};
+use neon_lib::domain::enums::AgentType;
 use neon_lib::domain::ports::intelligence::AgentIntelligenceProvider;
-use neon_lib::domain::ports::issue_tracker::IssueTrackerProvider;
-use neon_lib::infrastructure::integrations::cli_tracker::ConfiguredIssueTrackerProvider;
 use neon_lib::infrastructure::intelligence::local_intelligence::{
     parse_agy_models_output, LocalIntelligenceProvider,
 };
@@ -64,33 +60,6 @@ fn local_intelligence_lists_and_toggles_rules_mcp_and_skills() {
     assert_eq!(demo_skill.invocation, "/demo-skill");
 
     let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn unconfigured_issue_tracker_is_scoped_per_project() {
-    let tracker = ConfiguredIssueTrackerProvider::new(IntegrationsSection::default(), None);
-    assert_eq!(tracker.provider_kind("proj-a"), IssueTrackerKind::None);
-    assert!(!tracker.is_configured("proj-a"));
-    assert!(tracker
-        .list_issues("proj-a", &IssueFilter::default())
-        .unwrap()
-        .is_empty());
-
-    let cfg = tracker
-        .update_config(
-            "proj-a",
-            TrackerConfigInput {
-                tracker_kind: IssueTrackerKind::Jira,
-                base_url: "https://jira.example.com".to_string(),
-                project_key: "PROJ".to_string(),
-                email: String::new(),
-                api_token: Some("pat-secret".to_string()),
-            },
-        )
-        .unwrap();
-    assert!(cfg.configured);
-    assert!(tracker.is_configured("proj-a"));
-    assert!(!tracker.is_configured("proj-b"));
 }
 
 #[test]

@@ -67,18 +67,11 @@ export enum RuleScope {
   Global = 'global',
 }
 
-export enum IssueTrackerKind {
-  None = 'none',
-  Jira = 'jira',
-  Linear = 'linear',
-}
-
 export enum RightPanelTab {
   Rules = 'rules',
   Mcp = 'mcp',
   Skills = 'skills',
   Settings = 'settings',
-  Tasks = 'tasks',
 }
 
 export const TERMINAL_DEFAULT_LINE_HEIGHT = 1.2;
@@ -165,9 +158,10 @@ export const SESSIONS_PANEL_MAX_WIDTH = 440;
 export const SESSIONS_PANEL_DEFAULT_WIDTH = 255;
 
 export const TERMINAL_FONT_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
-  { label: 'JetBrains Mono', value: '"JetBrains Mono", "SF Mono", Menlo, monospace' },
-  { label: 'SF Mono', value: '"SF Mono", Menlo, Monaco, monospace' },
+  { label: 'JetBrains Mono', value: '"JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace' },
+  { label: 'Cascadia Mono', value: '"Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace' },
+  { label: 'SF Mono', value: '"SF Mono", Menlo, Monaco, Consolas, monospace' },
+  { label: 'Consolas', value: 'Consolas, "Cascadia Mono", Menlo, monospace' },
   { label: 'Menlo', value: 'Menlo, Monaco, Consolas, monospace' },
   { label: 'Fira Code', value: '"Fira Code", "JetBrains Mono", monospace' },
-  { label: 'Cascadia Code', value: '"Cascadia Code", "JetBrains Mono", monospace' },
 ];

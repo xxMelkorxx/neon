@@ -7,9 +7,8 @@ use tauri_plugin_dialog::DialogExt;
 use crate::config::schema::AppConfig;
 use crate::domain::enums::AgentType;
 use crate::domain::models::{
-    DiscoveredProject, FileEntry, GitStatusSummary, HandoffResult, IssueFilter, IssueListResponse,
-    McpServerItem, Project, RuleItem, Session, SessionMetrics, SessionSnapshot, SkillItem,
-    TrackerConfigInput, TrackerConfigView,
+    DiscoveredProject, FileEntry, GitStatusSummary, HandoffResult, McpServerItem, Project,
+    RuleItem, Session, SessionMetrics, SessionSnapshot, SkillItem,
 };
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback};
 use crate::presentation::dto::{
@@ -1088,69 +1087,6 @@ pub async fn list_agent_models(
         .map_err(|e| e.to_string())
 }
 
-/// Returns sanitized external issue tracker configuration for a project.
-///
-/// # Args
-/// * `state` - Managed `AppState`.
-/// * `project_id` - Registered project identifier.
-///
-/// # Returns
-/// `TrackerConfigView`.
-#[tauri::command]
-pub fn get_tracker_config(state: State<'_, AppState>, project_id: String) -> TrackerConfigView {
-    state.intelligence_service.get_tracker_config(&project_id)
-}
-
-/// Updates and persists external issue tracker connection settings for a project.
-///
-/// # Args
-/// * `state` - Managed `AppState`.
-/// * `project_id` - Registered project identifier.
-/// * `input` - Tracker configuration payload.
-///
-/// # Returns
-/// Updated `TrackerConfigView`.
-///
-/// # Errors
-/// Returns an error string on failure.
-#[tauri::command]
-pub fn configure_issue_tracker(
-    state: State<'_, AppState>,
-    project_id: String,
-    input: TrackerConfigInput,
-) -> Result<TrackerConfigView, String> {
-    state
-        .intelligence_service
-        .configure_issue_tracker(&project_id, input)
-        .map_err(|e| e.to_string())
-}
-
-/// Lists issues from the configured external tracker for a project (runs off the UI thread).
-///
-/// # Args
-/// * `state` - Managed `AppState`.
-/// * `project_id` - Registered project identifier.
-/// * `filter` - Optional search, assignee, issue type, release, and epic filter criteria.
-///
-/// # Returns
-/// `IssueListResponse`.
-///
-/// # Errors
-/// Returns an error string on failure.
-#[tauri::command]
-pub async fn list_issues(
-    state: State<'_, AppState>,
-    project_id: String,
-    filter: Option<IssueFilter>,
-) -> Result<IssueListResponse, String> {
-    let service = Arc::clone(&state.intelligence_service);
-    let effective = filter.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || service.list_issues(&project_id, &effective))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
-}
-
 /// Opens an external HTTP/HTTPS URL in the host operating system's default browser.
 ///
 /// # Args
@@ -1177,7 +1113,7 @@ pub fn open_external_url(url: String) -> Result<(), String> {
     let status = std::process::Command::new("open").arg(trimmed).status();
 
     #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("cmd")
+    let status = crate::utils::process::new_background_command("cmd")
         .args(["/C", "start", "", trimmed])
         .status();
 

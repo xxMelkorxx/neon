@@ -25,11 +25,10 @@
 - **Git Branches & History Drawer** — PyCharm-style slash-grouped `Local` / `Remote` branch tree, context-menu checkout, inline branch creation, and click-to-copy commit hashes.
 - **Quick Terminal (`zsh`)** — collapsible bottom shell drawer anchored to the active project root so you can run manual commands alongside an active AI session.
 
-### CLI Intelligence & Integrations (Right Tool Rail)
+### CLI Intelligence (Right Tool Rail)
 - **Rules & Memory** — inspect active CLI rules/memory files with estimated token overhead and non-destructive `.disabled` toggling.
 - **MCP Servers & Skills** — browse and toggle configured MCP servers and installed skills scoped to the active CLI.
 - **Session Handoff** — transfer conversation context between CLIs (`agy` ↔ `claude` ↔ `qwen`).
-- **Issue Tracker (`Tasks`)** — per-project Jira Cloud / Jira Server & Data Center (Bearer PAT) and Linear integration with filters (`Status`, `Type`, `Assignee`, `Release`, `Epic`), saved filter tabs, and auth circuit-breaker protection.
 
 ---
 
@@ -44,9 +43,9 @@ presentation  ──▶  application  ──▶  domain  ◀──  infrastructu
 ```
 
 - **Backend (`src-tauri/src/`):**
-  - `domain/` — pure models, enums, errors, and abstract trait ports (`AgentAdapter`, `PtyProvider`, `ProjectRepository`, `SessionRepository`, `GitProvider`, `FileSystemProvider`, `IntelligenceProvider`, `IssueTrackerProvider`, `ResourceMonitor`).
+  - `domain/` — pure models, enums, errors, and abstract trait ports (`AgentAdapter`, `PtyProvider`, `ProjectRepository`, `SessionRepository`, `GitProvider`, `FileSystemProvider`, `IntelligenceProvider`, `ResourceMonitor`).
   - `application/` — `ProjectService`, `SessionService`, `WorkspaceService`, `IntelligenceService`.
-  - `infrastructure/` — SQLite persistence, `portable-pty`, `agy`/`claude`/`qwen`/`zsh` adapters, Git CLI, local FS, `sysinfo` monitor, Jira/Linear `curl -K -` client.
+  - `infrastructure/` — SQLite persistence, `portable-pty`, `agy`/`claude`/`qwen`/`zsh` adapters, Git CLI, local FS, `sysinfo` monitor.
   - `presentation/` — thin Tauri v2 IPC commands and DTOs.
 - **Frontend (`src/`):**
   - `domain/`, `application/` (Zustand store), `infrastructure/` (`TauriBackendClient` + `MockBackendClient`), `presentation/components/`, `utils/`, `styles/`.
@@ -67,13 +66,20 @@ npm install
 npm run tauri dev
 ```
 
-### Production Build (macOS `.app`)
+### Prebuilt Installers (GitHub Releases)
+Download the latest installer from the **Releases** page:
+- **macOS**: `.dmg` (Apple Silicon)
+- **Windows**: `.exe` (NSIS) or `.msi`
+
+New releases are built automatically via [release.yml](.github/workflows/release.yml) when pushing a `v*` tag.
+
+### Production Build (Local)
 ```bash
+# macOS (.app / .dmg)
 npx tauri build --bundles app
-```
-The built application bundle is output to:
-```text
-src-tauri/target/release/bundle/macos/Neon.app
+
+# Windows (.exe / .msi)
+npx tauri build --bundles nsis,msi
 ```
 
 ### Tests & Type Check
@@ -92,7 +98,6 @@ npx tsc --noEmit
 
 ## Configuration
 
-User data is stored locally under your OS application data directory (on macOS: `~/Library/Application Support/neon/`):
+User data is stored locally under your OS application data directory (macOS: `~/Library/Application Support/neon/`, Windows: `%LOCALAPPDATA%\neon\`):
 - `config.yaml` — theme, terminal font/scrollback, session hibernation defaults, and agent profiles (see `config.default.yaml`).
 - `state.db` — SQLite metadata for registered projects, sessions, and hibernation scrollback snapshots.
-- `tracker_credentials.json` (`0600`) — per-project Jira/Linear PAT settings.

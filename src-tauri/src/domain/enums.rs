@@ -23,16 +23,6 @@ pub enum RuleScope {
     Global,
 }
 
-/// Supported external issue tracker backends configured in `config.yaml`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum IssueTrackerKind {
-    #[default]
-    None,
-    Jira,
-    Linear,
-}
-
 /// Supported CLI agent runtimes managed by Neon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

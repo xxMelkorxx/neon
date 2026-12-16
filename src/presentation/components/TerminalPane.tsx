@@ -28,6 +28,7 @@ import {
   detectApprovalPrompt,
   hasTerminalBellOrOscNotification,
 } from '../../utils/attention';
+import { handleTerminalClipboardKey, REVEAL_IN_FM_LABEL } from '../../utils/platform';
 import {
   findTerminalLinks,
   TerminalLinkMatch,
@@ -159,8 +160,17 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     term.loadAddon(fitAddon);
     term.open(hostRef.current);
 
-    // Send Meta+Enter on Shift+Enter and block Enter when the session's SOCKS5 proxy is stale.
+    // Handle Windows/Linux clipboard shortcuts, Shift+Enter newline, and stale SOCKS5 proxy guard.
     term.attachCustomKeyEventHandler((ev) => {
+      const clipboardHandled = handleTerminalClipboardKey(
+        ev,
+        term,
+        (text) => void client.ptyWrite(sessionId, text),
+        (len) => showToast(`Copied (${len} chars)`),
+      );
+      if (clipboardHandled === false) {
+        return false;
+      }
       if (ev.key === 'Enter' && ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
         if (ev.type === 'keydown') {
           void client.ptyWrite(sessionId, '\x1b\r');
@@ -920,7 +930,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
                     }}
                   >
                     <FolderOpen size={12} strokeWidth={1.7} />
-                    <span>Reveal in Finder</span>
+                    <span>{REVEAL_IN_FM_LABEL}</span>
                   </button>
                 )}
                 <button

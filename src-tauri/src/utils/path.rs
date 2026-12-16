@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 
 use crate::domain::errors::DomainError;
@@ -58,7 +59,7 @@ pub fn is_safe_path_segment(segment: &str) -> bool {
 pub fn encode_hyphen_project_path(path: &str) -> String {
     path.chars()
         .map(|ch| match ch {
-            '/' | '\\' | '.' | '_' | ' ' => '-',
+            '/' | '\\' | ':' | '.' | '_' | ' ' => '-',
             other => other,
         })
         .collect()
@@ -106,7 +107,7 @@ pub fn expand_tilde(raw: &str) -> PathBuf {
     if trimmed == "~" {
         return dirs::home_dir().unwrap_or_else(|| PathBuf::from(trimmed));
     }
-    if let Some(rest) = trimmed.strip_prefix("~/") {
+    if let Some(rest) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix(r"~\")) {
         if let Some(home) = dirs::home_dir() {
             return home.join(rest);
         }

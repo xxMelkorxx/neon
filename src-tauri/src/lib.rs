@@ -22,7 +22,6 @@ use crate::infrastructure::adapters::shell::ShellAdapter;
 use crate::infrastructure::discovery::cli_discovery::CliProjectDiscovery;
 use crate::infrastructure::fs::local_fs::LocalFileSystemProvider;
 use crate::infrastructure::git::cli_git::CliGitProvider;
-use crate::infrastructure::integrations::cli_tracker::ConfiguredIssueTrackerProvider;
 use crate::infrastructure::intelligence::local_intelligence::LocalIntelligenceProvider;
 use crate::infrastructure::monitor::sysinfo_monitor::SysinfoMonitor;
 use crate::infrastructure::persistence::sqlite::connection::SqliteDatabase;
@@ -34,7 +33,6 @@ use crate::presentation::state::AppState;
 const APP_DIR_NAME: &str = "neon";
 const CONFIG_FILE_NAME: &str = "config.yaml";
 const DB_FILE_NAME: &str = "state.db";
-const TRACKER_CREDENTIALS_FILE: &str = "tracker_credentials.json";
 
 fn resolve_app_data_dir() -> PathBuf {
     dirs::data_local_dir()
@@ -103,16 +101,11 @@ pub fn run() {
         Arc::new(CliGitProvider::new()),
         adapters,
     ));
-    let tracker_creds_path = data_dir.join(TRACKER_CREDENTIALS_FILE);
     let intelligence_service = Arc::new(IntelligenceService::new(
         project_repo,
         session_repo,
         session_service.clone(),
         Arc::new(LocalIntelligenceProvider::new()),
-        Arc::new(ConfiguredIssueTrackerProvider::new(
-            config.integrations.clone(),
-            Some(tracker_creds_path),
-        )),
     ));
 
     // Reset any sessions left as `Active` from a previous run or crash.
@@ -176,9 +169,6 @@ pub fn run() {
             presentation::commands::toggle_mcp_server,
             presentation::commands::list_skills,
             presentation::commands::list_agent_models,
-            presentation::commands::get_tracker_config,
-            presentation::commands::configure_issue_tracker,
-            presentation::commands::list_issues,
             presentation::commands::open_external_url,
             presentation::commands::handoff_session,
         ])

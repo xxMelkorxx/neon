@@ -201,9 +201,13 @@ impl FileSystemProvider for LocalFileSystemProvider {
         let status = Command::new("open").arg("-R").arg(&target).status();
 
         #[cfg(target_os = "windows")]
-        let status = Command::new("explorer")
-            .arg(format!("/select,{}", target.display()))
-            .status();
+        let status = {
+            let raw = target.to_string_lossy();
+            let clean = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+            Command::new("explorer")
+                .arg(format!("/select,{clean}"))
+                .status()
+        };
 
         #[cfg(all(unix, not(target_os = "macos")))]
         let status = {
@@ -218,11 +222,15 @@ impl FileSystemProvider for LocalFileSystemProvider {
         let status = status.map_err(|err| {
             DomainError::Filesystem(format!("Failed to launch file manager: {err}"))
         })?;
+        // Windows `explorer.exe` frequently returns exit code 1 even on success.
+        #[cfg(not(target_os = "windows"))]
         if !status.success() {
             return Err(DomainError::Filesystem(
                 "File manager command exited with non-zero status".to_string(),
             ));
         }
+        #[cfg(target_os = "windows")]
+        let _ = status;
         Ok(())
     }
 }

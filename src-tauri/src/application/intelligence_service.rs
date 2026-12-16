@@ -5,24 +5,21 @@ use crate::application::session_service::SessionService;
 use crate::domain::enums::AgentType;
 use crate::domain::errors::DomainError;
 use crate::domain::models::{
-    HandoffResult, IssueFilter, IssueListResponse, McpServerItem, RuleItem, SkillItem,
-    TrackerConfigInput, TrackerConfigView, MAX_SESSION_NAME_LEN,
+    HandoffResult, McpServerItem, RuleItem, SkillItem, MAX_SESSION_NAME_LEN,
 };
 use crate::domain::ports::intelligence::AgentIntelligenceProvider;
-use crate::domain::ports::issue_tracker::IssueTrackerProvider;
 use crate::domain::ports::pty::{PtyExitCallback, PtyOutputCallback};
 use crate::domain::ports::repository::{ProjectRepository, SessionRepository};
 use crate::utils::path::truncate_tail_utf8;
 
 const HANDOFF_CONTEXT_MAX_BYTES: usize = 2_400;
 
-/// Application service orchestrating Rules, MCP servers, Skills, Issue Trackers, and CLI Handoff.
+/// Application service orchestrating Rules, MCP servers, Skills, and CLI Handoff.
 pub struct IntelligenceService {
     project_repo: Arc<dyn ProjectRepository>,
     session_repo: Arc<dyn SessionRepository>,
     session_service: Arc<SessionService>,
     intelligence_provider: Arc<dyn AgentIntelligenceProvider>,
-    issue_tracker: Arc<dyn IssueTrackerProvider>,
 }
 
 impl IntelligenceService {
@@ -33,7 +30,6 @@ impl IntelligenceService {
     /// * `session_repo` - Session repository port.
     /// * `session_service` - Session lifecycle service (used for CLI handoff).
     /// * `intelligence_provider` - Port for rules, MCP servers, and skills.
-    /// * `issue_tracker` - External issue tracker provider port.
     ///
     /// # Returns
     /// Initialized `IntelligenceService`.
@@ -42,14 +38,12 @@ impl IntelligenceService {
         session_repo: Arc<dyn SessionRepository>,
         session_service: Arc<SessionService>,
         intelligence_provider: Arc<dyn AgentIntelligenceProvider>,
-        issue_tracker: Arc<dyn IssueTrackerProvider>,
     ) -> Self {
         Self {
             project_repo,
             session_repo,
             session_service,
             intelligence_provider,
-            issue_tracker,
         }
     }
 
@@ -163,80 +157,6 @@ impl IntelligenceService {
     /// Returns `DomainError::Filesystem` on execution failure.
     pub fn list_agent_models(&self, agent_type: AgentType) -> Result<Vec<String>, DomainError> {
         self.intelligence_provider.list_agent_models(agent_type)
-    }
-
-    /// Returns the sanitized external issue tracker configuration for a project.
-    ///
-    /// # Args
-    /// * `project_id` - Registered project identifier.
-    ///
-    /// # Returns
-    /// `TrackerConfigView`.
-    pub fn get_tracker_config(&self, project_id: &str) -> TrackerConfigView {
-        self.issue_tracker.get_config(project_id)
-    }
-
-    /// Updates and persists the external issue tracker configuration for a project.
-    ///
-    /// # Args
-    /// * `project_id` - Registered project identifier.
-    /// * `input` - New tracker configuration payload.
-    ///
-    /// # Returns
-    /// Updated `TrackerConfigView`.
-    ///
-    /// # Errors
-    /// Returns `DomainError::Validation` or `DomainError::Filesystem`.
-    pub fn configure_issue_tracker(
-        &self,
-        project_id: &str,
-        input: TrackerConfigInput,
-    ) -> Result<TrackerConfigView, DomainError> {
-        self.issue_tracker.update_config(project_id, input)
-    }
-
-    /// Lists issues from the configured external tracker for a project.
-    ///
-    /// # Args
-    /// * `project_id` - Registered project identifier.
-    /// * `filter` - Search, assignee, issue type, release, and epic filter criteria.
-    ///
-    /// # Returns
-    /// `IssueListResponse` containing provider metadata and issues.
-    ///
-    /// # Errors
-    /// Returns `DomainError::Integration` on provider failure.
-    pub fn list_issues(
-        &self,
-        project_id: &str,
-        filter: &IssueFilter,
-    ) -> Result<IssueListResponse, DomainError> {
-        let provider = self.issue_tracker.provider_kind(project_id);
-        let configured = self.issue_tracker.is_configured(project_id);
-        let (issues, available_statuses, available_releases) = if configured {
-            let issues = self.issue_tracker.list_issues(project_id, filter)?;
-            let (mut statuses, mut releases) = self.issue_tracker.list_filter_options(project_id);
-            for issue in &issues {
-                if !issue.status.is_empty() && !statuses.iter().any(|s| s == &issue.status) {
-                    statuses.push(issue.status.clone());
-                }
-                for rel in &issue.fix_versions {
-                    if !releases.iter().any(|r| r == rel) {
-                        releases.push(rel.clone());
-                    }
-                }
-            }
-            (issues, statuses, releases)
-        } else {
-            (Vec::new(), Vec::new(), Vec::new())
-        };
-        Ok(IssueListResponse {
-            provider,
-            configured,
-            issues,
-            available_statuses,
-            available_releases,
-        })
     }
 
     /// Hands off an existing session to a newly spawned session using another CLI agent.

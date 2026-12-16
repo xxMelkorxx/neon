@@ -6,8 +6,10 @@ use crate::domain::enums::AgentType;
 use crate::domain::errors::DomainError;
 use crate::domain::models::{CommandSpec, Session};
 use crate::domain::ports::agent::AgentAdapter;
+#[cfg(windows)]
+use crate::utils::process::default_shell_binary;
 
-/// Adapter for a standard interactive login shell (`zsh`).
+/// Adapter for a standard interactive shell (`zsh` on Unix, PowerShell on Windows).
 pub struct ShellAdapter {
     profile: AgentProfileConfig,
 }
@@ -35,9 +37,29 @@ impl AgentAdapter for ShellAdapter {
         project_path: &Path,
         _session: &Session,
     ) -> Result<CommandSpec, DomainError> {
+        #[cfg(windows)]
+        let (program, args) = {
+            let bin = if self.profile.binary.is_empty() || self.profile.binary.starts_with('/') {
+                default_shell_binary()
+            } else {
+                self.profile.binary.clone()
+            };
+            let is_ps = bin.to_ascii_lowercase().contains("pwsh")
+                || bin.to_ascii_lowercase().contains("powershell");
+            let args = if is_ps {
+                vec!["-NoLogo".to_string()]
+            } else {
+                Vec::new()
+            };
+            (bin, args)
+        };
+
+        #[cfg(not(windows))]
+        let (program, args) = (self.profile.binary.clone(), vec!["-l".to_string()]);
+
         Ok(CommandSpec {
-            program: self.profile.binary.clone(),
-            args: vec!["-l".to_string()],
+            program,
+            args,
             cwd: project_path.to_path_buf(),
             env: HashMap::new(),
         })

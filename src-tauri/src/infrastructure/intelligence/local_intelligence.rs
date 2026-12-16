@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use crate::utils::process::new_background_command;
 
 use serde_json::Value;
 
@@ -585,7 +585,7 @@ impl AgentIntelligenceProvider for LocalIntelligenceProvider {
     fn list_agent_models(&self, agent_type: AgentType) -> Result<Vec<String>, DomainError> {
         match agent_type {
             AgentType::Agy => {
-                let output = Command::new("agy")
+                let output = new_background_command("agy")
                     .arg("models")
                     .output()
                     .map_err(|err| {

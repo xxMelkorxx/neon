@@ -5,8 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::enums::{
-    AgentMode, AgentType, EffortLevel, GitFileStatus, IssueTrackerKind, RuleScope, SessionStatus,
-    SessionTagColor,
+    AgentMode, AgentType, EffortLevel, GitFileStatus, RuleScope, SessionStatus, SessionTagColor,
 };
 
 /// Maximum character length allowed for a user-defined session name.
@@ -66,31 +65,6 @@ pub struct SessionMetrics {
     pub disk_bytes: u64,
     pub is_open_externally: bool,
     pub proxy_stale: bool,
-}
-
-/// Provider-agnostic issue representation for external trackers (e.g. Jira, Linear).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrackerIssue {
-    pub key: String,
-    pub title: String,
-    pub description: String,
-    pub status: String,
-    pub issue_type: Option<String>,
-    pub assignee: Option<String>,
-    pub epic_key: Option<String>,
-    pub fix_versions: Vec<String>,
-    pub url: Option<String>,
-}
-
-/// Filter criteria for querying issues from an external tracker.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IssueFilter {
-    pub query: Option<String>,
-    pub status: Option<String>,
-    pub assignee: Option<String>,
-    pub issue_type: Option<String>,
-    pub release: Option<String>,
-    pub epic: Option<String>,
 }
 
 /// Workspace project auto-discovered from existing CLI agent session directories.
@@ -182,37 +156,6 @@ pub struct SkillItem {
     pub path: String,
     pub scope: RuleScope,
     pub invocation: String,
-}
-
-/// Response returned when listing external tracker issues alongside provider status and filter options.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IssueListResponse {
-    pub provider: IssueTrackerKind,
-    pub configured: bool,
-    pub issues: Vec<TrackerIssue>,
-    pub available_statuses: Vec<String>,
-    pub available_releases: Vec<String>,
-}
-
-/// Sanitized view of the active external issue tracker configuration (never exposes raw token).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrackerConfigView {
-    pub tracker_kind: IssueTrackerKind,
-    pub base_url: String,
-    pub project_key: String,
-    pub email: String,
-    pub has_token: bool,
-    pub configured: bool,
-}
-
-/// Payload for updating external issue tracker connection settings from the UI.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrackerConfigInput {
-    pub tracker_kind: IssueTrackerKind,
-    pub base_url: String,
-    pub project_key: String,
-    pub email: String,
-    pub api_token: Option<String>,
 }
 
 /// Result returned when handing off a session to another CLI agent.

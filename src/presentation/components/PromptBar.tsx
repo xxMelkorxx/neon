@@ -4,6 +4,7 @@ import { Copy, Image as ImageIcon, Keyboard, Minimize2, Paperclip, X } from 'luc
 import { useAppStore } from '../../application/useAppStore';
 import { AgentType, SessionActivityState, SessionStatus } from '../../domain/enums';
 import { Session } from '../../domain/models';
+import { MOD_KEY_LABEL } from '../../utils/platform';
 import { estimatePromptTokens } from '../../utils/tokens';
 
 interface PromptBarProps {
@@ -188,7 +189,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({ session, onCaptureScrollba
                   void handleSend();
                 }
               }}
-              placeholder="Type prompt (select & delete, Cmd+Z, Cmd+V image, Enter to send)..."
+              placeholder={`Type prompt (select & delete, ${MOD_KEY_LABEL}+Z, ${MOD_KEY_LABEL}+V image, Enter to send)...`}
             />
           </div>
         </div>

@@ -9,7 +9,7 @@ export interface TerminalLinkMatch {
 const URL_RE = /https?:\/\/[^\s<>"'`\]]+/g;
 const TRAILING_PUNCT_RE = /[.,;:!?)]+$/;
 const FILE_PATH_RE =
-  /(?:~\/|\/(?:Users|tmp|var|opt|etc|home|Applications)\/|\.{1,2}\/|[A-Za-z0-9_.-]+\/)[A-Za-z0-9_./@-]+(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)?|\b[A-Za-z0-9_.-]+\.(?:tsx?|jsx?|rs|py|md|json|ya?ml|toml|css|scss|html|sh|zsh|sql|txt|log|env|png|jpe?g|svg|pdf|zip)\b(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)?/g;
+  /(?:[A-Za-z]:\\[^\s<>"'`\]]+|~\/|\/(?:Users|tmp|var|opt|etc|home|Applications)\/|\.{1,2}[\\/]|[A-Za-z0-9_.-]+[\\/])[A-Za-z0-9_./\\@-]+(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)?|\b[A-Za-z0-9_.-]+\.(?:tsx?|jsx?|rs|py|md|json|ya?ml|toml|css|scss|html|sh|zsh|ps1|bat|cmd|sql|txt|log|env|png|jpe?g|svg|pdf|zip)\b(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)?/g;
 
 const LINE_SUFFIX_RE = /(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)$/;
 
@@ -75,17 +75,23 @@ export function toProjectRelativePath(
   targetPath: string,
   projectPath?: string | null,
 ): string | null {
-  const cleaned = targetPath.trim().replace(/^file:\/\//, '');
+  const cleaned = targetPath.trim().replace(/^file:\/\//, '').replace(/\\/g, '/');
   if (!cleaned) return null;
 
   if (projectPath) {
-    const normRoot = projectPath.replace(/\/+$/, '');
+    const normRoot = projectPath.replace(/\\/g, '/').replace(/\/+$/, '');
     if (cleaned.startsWith(`${normRoot}/`)) {
+      return cleaned.slice(normRoot.length + 1);
+    }
+    if (
+      /^[A-Za-z]:\//.test(normRoot) &&
+      cleaned.toLowerCase().startsWith(`${normRoot.toLowerCase()}/`)
+    ) {
       return cleaned.slice(normRoot.length + 1);
     }
   }
 
-  if (cleaned.startsWith('/') || cleaned.startsWith('~')) {
+  if (cleaned.startsWith('/') || cleaned.startsWith('~') || /^[A-Za-z]:\//.test(cleaned)) {
     return null;
   }
 

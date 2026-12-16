@@ -86,7 +86,7 @@ describe('useAppStore', () => {
     expect(store.getState().pendingPromptInsert).toBeNull();
   });
 
-  it('supports right tool panel, rules/mcp toggles, issues, and CLI handoff', async () => {
+  it('supports right tool panel, rules/mcp toggles, and CLI handoff', async () => {
     const store = createAppStore(new MockBackendClient());
     await store.getState().bootstrap();
 
@@ -105,9 +105,6 @@ describe('useAppStore', () => {
     const firstMcp = store.getState().mcpServers[0];
     await store.getState().toggleMcpServer(firstMcp.source_path, firstMcp.name, false);
     expect(store.getState().mcpServers.find((m) => m.name === firstMcp.name)?.enabled).toBe(false);
-
-    await store.getState().refreshIssues();
-    expect(store.getState().issuesResponse?.configured).toBe(false);
 
     const activeId = store.getState().activeSessionId!;
     await store.getState().handoffSession(activeId, AgentType.Claude, 'Finish tests');

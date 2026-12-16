@@ -5,8 +5,6 @@ import {
   FileEntry,
   GitStatusSummary,
   HandoffResult,
-  IssueFilter,
-  IssueListResponse,
   McpServerItem,
   Project,
   PtyExitEvent,
@@ -16,8 +14,6 @@ import {
   SessionMetrics,
   SessionSnapshot,
   SkillItem,
-  TrackerConfigInput,
-  TrackerConfigView,
   UpdateSessionMetaPayload,
 } from './models';
 
@@ -77,9 +73,6 @@ export interface BackendClient {
   toggleMcpServer(sourcePath: string, serverName: string, enabled: boolean): Promise<void>;
   listSkills(projectId: string, agentType?: AgentType): Promise<SkillItem[]>;
   listAgentModels(agentType: AgentType): Promise<string[]>;
-  getTrackerConfig(projectId: string): Promise<TrackerConfigView>;
-  configureIssueTracker(projectId: string, input: TrackerConfigInput): Promise<TrackerConfigView>;
-  listIssues(projectId: string, filter?: IssueFilter): Promise<IssueListResponse>;
   openExternalUrl(url: string): Promise<void>;
   handoffSession(
     sourceSessionId: string,

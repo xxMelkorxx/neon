@@ -1,12 +1,12 @@
 import React from 'react';
-import { BookOpen, CheckSquare, Plug, Sliders, Sparkles } from 'lucide-react';
+import { BookOpen, Plug, Sliders, Sparkles } from 'lucide-react';
 
 import { useAppStore } from '../../application/useAppStore';
 import { RightPanelTab } from '../../domain/enums';
 
 /**
  * PyCharm-style vertical icon rail on the right edge toggling Rules, MCP, Skills,
- * Session Settings/Handoff, and External Tasks panels.
+ * and Session Settings/Handoff panels.
  *
  * @returns Rendered right tool rail.
  */
@@ -19,7 +19,6 @@ export const RightToolRail: React.FC = () => {
     { tab: RightPanelTab.Mcp, title: 'MCP Servers', icon: <Plug size={15} strokeWidth={1.7} /> },
     { tab: RightPanelTab.Skills, title: 'Skills & Plugins', icon: <Sparkles size={15} strokeWidth={1.7} /> },
     { tab: RightPanelTab.Settings, title: 'Session Settings & Handoff', icon: <Sliders size={15} strokeWidth={1.7} /> },
-    { tab: RightPanelTab.Tasks, title: 'Tasks (Jira / Linear)', icon: <CheckSquare size={15} strokeWidth={1.7} /> },
   ];
 
   return (

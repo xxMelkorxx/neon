@@ -3,7 +3,6 @@ import {
   AgentType,
   EffortLevel,
   GitFileStatus,
-  IssueTrackerKind,
   RuleScope,
   SessionStatus,
   SessionTagColor,
@@ -15,7 +14,6 @@ import {
   FileEntry,
   GitStatusSummary,
   HandoffResult,
-  IssueListResponse,
   McpServerItem,
   Project,
   PtyExitEvent,
@@ -25,8 +23,6 @@ import {
   SessionMetrics,
   SessionSnapshot,
   SkillItem,
-  TrackerConfigInput,
-  TrackerConfigView,
   UpdateSessionMetaPayload,
 } from '../domain/models';
 import { BackendClient } from '../domain/ports';
@@ -46,8 +42,8 @@ export class MockBackendClient implements BackendClient {
     this.projects = [
       {
         id: 'proj-default',
-        name: 'ai-app',
-        path: '~/Documents/MyProjects/ai-app',
+        name: 'demo-app',
+        path: '~/Projects/demo-app',
         default_agent: AgentType.Agy,
         sort_order: 0,
         created_at: now,
@@ -59,7 +55,7 @@ export class MockBackendClient implements BackendClient {
         project_id: 'proj-default',
         name: 'Design & Architecture',
         agent_type: AgentType.Agy,
-        external_uuid: 'ce1867ba-a43d-4cfd-bb76-932ba582f0a2',
+        external_uuid: '00000000-0000-4000-8000-000000000001',
         status: SessionStatus.Active,
         tag_color: SessionTagColor.Green,
         pinned: true,
@@ -121,15 +117,15 @@ export class MockBackendClient implements BackendClient {
   async discoverProjects(): Promise<DiscoveredProject[]> {
     return [
       {
-        name: 'ai-app',
-        path: '~/Documents/MyProjects/ai-app',
+        name: 'demo-app',
+        path: '~/Projects/demo-app',
         source_agent: AgentType.Agy,
         agents: [AgentType.Agy],
         session_count: 2,
       },
       {
         name: 'backend-api',
-        path: '~/Documents/MyProjects/backend-api',
+        path: '~/Projects/backend-api',
         source_agent: AgentType.Claude,
         agents: [AgentType.Claude, AgentType.Qwen],
         session_count: 3,
@@ -142,11 +138,11 @@ export class MockBackendClient implements BackendClient {
   }
 
   async pickDirectory(): Promise<string | null> {
-    return '~/Documents/MyProjects/selected-folder';
+    return '~/Projects/selected-folder';
   }
 
   async pickFile(): Promise<string | null> {
-    return '~/Documents/MyProjects/ai-app/README.md';
+    return '~/Projects/demo-app/README.md';
   }
 
   async addProject(name: string, path: string, defaultAgent?: AgentType): Promise<Project> {
@@ -462,56 +458,6 @@ export class MockBackendClient implements BackendClient {
       return ['Gemini 4 Neon', 'Gemini 4 Carbon', 'Claude Opus 5.5'];
     }
     return [];
-  }
-
-  private mockTrackerByProject: Record<string, TrackerConfigView> = {};
-
-  async getTrackerConfig(projectId: string): Promise<TrackerConfigView> {
-    return (
-      this.mockTrackerByProject[projectId] ?? {
-        tracker_kind: IssueTrackerKind.None,
-        base_url: '',
-        project_key: '',
-        email: '',
-        has_token: false,
-        configured: false,
-      }
-    );
-  }
-
-  async configureIssueTracker(
-    projectId: string,
-    input: TrackerConfigInput,
-  ): Promise<TrackerConfigView> {
-    const prev = await this.getTrackerConfig(projectId);
-    const hasToken = Boolean(input.api_token?.trim()) || prev.has_token;
-    const configured =
-      input.tracker_kind === IssueTrackerKind.Linear
-        ? hasToken
-        : input.tracker_kind === IssueTrackerKind.Jira
-          ? Boolean(input.base_url.trim()) && hasToken
-          : false;
-    const next: TrackerConfigView = {
-      tracker_kind: input.tracker_kind,
-      base_url: input.base_url,
-      project_key: input.project_key,
-      email: input.email,
-      has_token: hasToken,
-      configured,
-    };
-    this.mockTrackerByProject[projectId] = next;
-    return { ...next };
-  }
-
-  async listIssues(projectId: string): Promise<IssueListResponse> {
-    const cfg = await this.getTrackerConfig(projectId);
-    return {
-      provider: cfg.tracker_kind,
-      configured: cfg.configured,
-      issues: [],
-      available_statuses: ['Open', 'In Progress', 'Done'],
-      available_releases: ['v1.0.0'],
-    };
   }
 
   async openExternalUrl(url: string): Promise<void> {

@@ -7,6 +7,7 @@ import { ArrowDown, SquareTerminal, Trash2, X } from 'lucide-react';
 import { useAppStore } from '../../application/useAppStore';
 import { QUICK_TERM_PREFIX } from '../../domain/enums';
 import { Project } from '../../domain/models';
+import { DEFAULT_SHELL_LABEL, handleTerminalClipboardKey } from '../../utils/platform';
 import { buildXtermTheme } from './TerminalPane';
 
 interface QuickTerminalDrawerProps {
@@ -70,6 +71,16 @@ const QuickTerminalInstance: React.FC<QuickTerminalInstanceProps> = ({ projectId
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
     term.open(hostRef.current);
+
+    term.attachCustomKeyEventHandler((ev) => {
+      const handled = handleTerminalClipboardKey(
+        ev,
+        term,
+        (text) => void client.ptyWrite(ptyId, text),
+        (len) => showToast(`Copied (${len} chars)`),
+      );
+      return handled === false ? false : true;
+    });
 
     const updateScrollState = () => {
       if (!visibleRef.current) return;
@@ -260,7 +271,7 @@ export const QuickTerminalDrawer: React.FC<QuickTerminalDrawerProps> = ({ height
       <div className="panel-header" style={{ justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <SquareTerminal size={13} strokeWidth={1.7} style={{ color: 'var(--accent)' }} />
-          <span className="panel-title">Terminal (zsh)</span>
+          <span className="panel-title">Terminal ({DEFAULT_SHELL_LABEL})</span>
           {project && (
             <span style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--text-muted)' }}>
               {project.path}

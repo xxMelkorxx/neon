@@ -23,6 +23,7 @@ import {
 } from '../../domain/enums';
 import { DiscoveredProject, Project } from '../../domain/models';
 import { resolveProjectActivityState } from '../../utils/attention';
+import { IS_WINDOWS } from '../../utils/platform';
 import { AvailableFontOption, detectAvailableMonoFonts } from '../../utils/fonts';
 
 const MIN_FONT_SIZE = 10;
@@ -178,6 +179,13 @@ export const TopBar: React.FC = () => {
                 dragTabState?.id === p.id ? 'drag-placeholder' : ''
               }`}
               onDragStart={(e) => e.preventDefault()}
+              onAuxClick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void closeProjectTab(p.id);
+                }
+              }}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest('.project-tab-del, .project-tab-drag')) return;
                 if (suppressClickRef.current) {
@@ -389,7 +397,7 @@ export const TopBar: React.FC = () => {
                   id="proj-path"
                   value={path}
                   onChange={(e) => setPath(e.target.value)}
-                  placeholder="~/Documents/MyProjects/new-project"
+                  placeholder={IS_WINDOWS ? 'C:\\Projects\\my-app' : '~/Projects/my-app'}
                   autoFocus
                 />
                 <button

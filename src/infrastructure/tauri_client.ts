@@ -8,8 +8,6 @@ import {
   FileEntry,
   GitStatusSummary,
   HandoffResult,
-  IssueFilter,
-  IssueListResponse,
   McpServerItem,
   Project,
   PtyExitEvent,
@@ -19,8 +17,6 @@ import {
   SessionMetrics,
   SessionSnapshot,
   SkillItem,
-  TrackerConfigInput,
-  TrackerConfigView,
   UpdateSessionMetaPayload,
 } from '../domain/models';
 import { BackendClient } from '../domain/ports';
@@ -220,21 +216,6 @@ export class TauriBackendClient implements BackendClient {
 
   async listAgentModels(agentType: AgentType): Promise<string[]> {
     return invoke<string[]>('list_agent_models', { agentType });
-  }
-
-  async getTrackerConfig(projectId: string): Promise<TrackerConfigView> {
-    return invoke<TrackerConfigView>('get_tracker_config', { projectId });
-  }
-
-  async configureIssueTracker(
-    projectId: string,
-    input: TrackerConfigInput,
-  ): Promise<TrackerConfigView> {
-    return invoke<TrackerConfigView>('configure_issue_tracker', { projectId, input });
-  }
-
-  async listIssues(projectId: string, filter?: IssueFilter): Promise<IssueListResponse> {
-    return invoke<IssueListResponse>('list_issues', { projectId, filter: filter ?? null });
   }
 
   async openExternalUrl(url: string): Promise<void> {
