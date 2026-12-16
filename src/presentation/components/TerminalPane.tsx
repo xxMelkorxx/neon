@@ -242,6 +242,8 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     let doneTimer: number | undefined;
     let dismissedTailSignature: string | null = null;
     let dismissedAtTime = 0;
+    let pendingSubmitUntil = 0;
+    let cancelCooldownUntil = 0;
 
     if (isAiAgent) {
       setSessionActivity(sessionId, SessionActivityState.Thinking);
@@ -276,14 +278,29 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
     const dataDisposable = term.onData((data) => {
       if (isAiAgent) {
         const cur = useAppStore.getState().activityBySession[sessionId];
-        if (data.includes('\r')) {
+        const isCancelKey = data === '\x1b' || data === '\x03';
+        if (isCancelKey) {
           if (cur === SessionActivityState.Approval) {
             dismissedTailSignature = readApprovalTail();
             dismissedAtTime = Date.now();
             window.clearTimeout(attentionTimer);
           }
-          working = true;
-          setSessionActivity(sessionId, SessionActivityState.Thinking);
+          working = false;
+          pendingSubmitUntil = 0;
+          cancelCooldownUntil = Date.now() + 900;
+          window.clearTimeout(doneTimer);
+          setSessionActivity(sessionId, SessionActivityState.Idle);
+        } else if (data.includes('\r')) {
+          if (cur === SessionActivityState.Approval) {
+            dismissedTailSignature = readApprovalTail();
+            dismissedAtTime = Date.now();
+            window.clearTimeout(attentionTimer);
+            setSessionActivity(sessionId, SessionActivityState.Idle);
+          } else if (cur === SessionActivityState.Done) {
+            setSessionActivity(sessionId, SessionActivityState.Idle);
+          }
+          // Wait for actual CLI output after Enter so empty Enter presses never trigger Thinking.
+          pendingSubmitUntil = Date.now() + 1500;
         } else if (cur === SessionActivityState.Done) {
           setSessionActivity(sessionId, SessionActivityState.Idle);
         } else if (
@@ -453,12 +470,20 @@ const LiveTerminalInstance: React.FC<LiveTerminalInstanceProps> = ({
       .onPtyOutput((ev) => {
         if (cancelled || ev.session_id !== sessionId) return;
         if (isAiAgent) {
+          const now = Date.now();
           if (!visibleRef.current && hasTerminalBellOrOscNotification(ev.data)) {
             working = false;
+            pendingSubmitUntil = 0;
             window.clearTimeout(doneTimer);
             setSessionActivity(sessionId, SessionActivityState.Approval);
-          } else if (working || (!visibleRef.current && ev.data.length > 48)) {
+          } else if (
+            now >= cancelCooldownUntil &&
+            (working ||
+              (now < pendingSubmitUntil && ev.data.length > 32) ||
+              (!visibleRef.current && ev.data.length > 48))
+          ) {
             working = true;
+            pendingSubmitUntil = 0;
             const cur = useAppStore.getState().activityBySession[sessionId];
             if (cur !== SessionActivityState.Approval) {
               setSessionActivity(sessionId, SessionActivityState.Thinking);
