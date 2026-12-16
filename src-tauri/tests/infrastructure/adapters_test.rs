@@ -62,8 +62,19 @@ fn shell_adapter_builds_login_shell_command() {
     let cmd = adapter
         .build_spawn_command(Path::new("/tmp/project"), &session)
         .expect("spawn cmd");
-    assert_eq!(cmd.program, "/bin/zsh");
-    assert_eq!(cmd.args, vec!["-l"]);
+    #[cfg(windows)]
+    {
+        assert!(
+            cmd.program.eq_ignore_ascii_case("pwsh.exe")
+                || cmd.program.eq_ignore_ascii_case("powershell.exe")
+        );
+        assert_eq!(cmd.args, vec!["-NoLogo"]);
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(cmd.program, "/bin/zsh");
+        assert_eq!(cmd.args, vec!["-l"]);
+    }
 }
 
 #[test]

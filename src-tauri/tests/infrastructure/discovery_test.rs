@@ -3,6 +3,7 @@ use std::fs;
 use neon_lib::domain::enums::AgentType;
 use neon_lib::domain::ports::discovery::ProjectDiscoveryProvider;
 use neon_lib::infrastructure::discovery::cli_discovery::CliProjectDiscovery;
+use neon_lib::utils::path::encode_hyphen_project_path;
 
 #[test]
 fn discovers_projects_sessions_and_empty_detection() {
@@ -14,11 +15,7 @@ fn discovers_projects_sessions_and_empty_detection() {
 
     let qwen_proj = fake_home.join("custom-workspace/ahhu-tour.backend");
     fs::create_dir_all(&qwen_proj).unwrap();
-    let encoded_qwen: String = qwen_proj
-        .to_string_lossy()
-        .chars()
-        .map(|c| if matches!(c, '/' | '.' | '_' | ' ') { '-' } else { c })
-        .collect();
+    let encoded_qwen = encode_hyphen_project_path(&qwen_proj.to_string_lossy());
     let qwen_store = fake_home.join(".qwen/projects").join(encoded_qwen);
     fs::create_dir_all(&qwen_store).unwrap();
 
@@ -89,7 +86,13 @@ fn discovers_agy_sessions_from_conversation_summaries_db() {
     )
     .unwrap();
 
-    let ws_json = format!("[\"file://{}\"]", project_dir.to_string_lossy());
+    let posix_dir = project_dir.to_string_lossy().replace('\\', "/");
+    let file_uri = if posix_dir.starts_with('/') {
+        format!("file://{posix_dir}")
+    } else {
+        format!("file:///{posix_dir}")
+    };
+    let ws_json = serde_json::to_string(&vec![file_uri]).unwrap();
     conn.execute(
         "INSERT INTO conversation_summaries VALUES (?1, ?2, ?3, ?4, ?5, ?6, '')",
         rusqlite::params![active_id, "Multi-split Feature", 12, 5, "2026-11-27 16:54:00+00:00", ws_json],
